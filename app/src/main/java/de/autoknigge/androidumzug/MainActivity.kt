@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         button("🧹 Duplikate aufräumen") {
             if (fileAccess()) {
                 if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9)
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
                 } else startActivity(Intent(this, AufraeumActivity::class.java))
             }
         }
@@ -291,6 +291,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode == 9) return
+        if (requestCode == 10) {
+            // Auch ohne Benachrichtigungs-Erlaubnis nutzbar
+            startActivity(Intent(this, AufraeumActivity::class.java))
+            return
+        }
         if (requestCode == 6) {
             if (granted(Manifest.permission.READ_CONTACTS) && granted(Manifest.permission.READ_CALENDAR)) pickCompare()
             else message("Keine Berechtigung", "Für den Vergleich werden Kontakte und Kalender gelesen.")
