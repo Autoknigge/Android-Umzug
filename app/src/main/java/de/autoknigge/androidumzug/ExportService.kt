@@ -149,7 +149,7 @@ class ExportService : Service() {
                         }
                         teil = t
                     }
-                    teil.zip.add(e.name, stream)
+                    teil.zip.add(e.name, stream, e.size)
                     teil.bytes += e.size
                 }
                 manifest.append(e.name).append('\t').append(e.size).append('\n')

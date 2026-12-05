@@ -29,7 +29,7 @@ class ChecklistActivity : Activity() {
         val box = Ui.screen(this).second
         val prefs = getSharedPreferences("checkliste", MODE_PRIVATE)
         fun add(v: android.view.View, top: Int) =
-            box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this, top) })
+            box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@ChecklistActivity, top) })
         add(Ui.header(this, "Checkliste", "Zum Abhaken", Ui.KOPF), 0)
         for (p in punkte) add(CheckBox(this).apply {
             text = p

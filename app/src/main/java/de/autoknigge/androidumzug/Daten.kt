@@ -38,8 +38,11 @@ class Zip(out: OutputStream, password: CharArray?) : AutoCloseable {
         }
     }
 
-    fun add(name: String, input: InputStream) {
-        zip.putNextEntry(params(name))
+    fun add(name: String, input: InputStream, size: Long = -1) {
+        // Dateien ab 4 GB brauchen Zip64
+        val p = params(name)
+        if (size >= 0xFFFF0000L) p.entrySize = size
+        zip.putNextEntry(p)
         count++
         try {
             input.copyTo(zip, 65536)
