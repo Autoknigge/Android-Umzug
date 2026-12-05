@@ -23,18 +23,21 @@ object Ui {
     val SURFACE = Color.parseColor("#16422F")
     val SURFACE2 = Color.parseColor("#1F5A40")
 
-    // Erdtöne für die Schaltkacheln: Füllfarbe, Titelfarbe, Textfarbe (alle gut lesbar).
     class TileColors(val fill: Int, val title: Int, val text: Int)
-    val TILE_YELLOW = TileColors(Color.parseColor("#D49A1C"), Color.parseColor("#2A1A06"), Color.parseColor("#3A2509"))
-    val TILE_AMBER = TileColors(Color.parseColor("#CE7A1D"), Color.parseColor("#2B1204"), Color.parseColor("#3D1B07"))
-    val TILE_MOSS = TileColors(Color.parseColor("#3F5A2B"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFE9A0"))
-    val TILE_ORANGE = TileColors(Color.parseColor("#C8601E"), Color.parseColor("#2B1204"), Color.parseColor("#3D1B07"))
-    val TILE_OCKER = TileColors(Color.parseColor("#D49A1C"), Color.parseColor("#2A1A06"), Color.parseColor("#3A2509"))
-    val TILE_RED = TileColors(Color.parseColor("#9E3A28"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFDC94"))
-    val TILE_BROWN = TileColors(Color.parseColor("#6B4226"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFDC94"))
-    val TILE_PINE = TileColors(Color.parseColor("#2F6B4F"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFE9A0"))
-    val TILE_TEAL = TileColors(Color.parseColor("#2A6270"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFE9A0"))
-    val TILE_OLIVE = TileColors(Color.parseColor("#5C6B1E"), Color.parseColor("#FFE9A0"), Color.parseColor("#FFE9A0"))
+
+    /** Farbfolge Gold, Orange, Rot, Grün, Braun. */
+    val FARBEN = listOf("#F4BC4E", "#ED9D0B", "#F68A06", "#F4660B", "#D24E01", "#E02F1B", "#94141A",
+        "#5BB450", "#3B8132", "#1F5220", "#96571F", "#74400F", "#512408")
+
+    fun farbe(hex: String): TileColors {
+        val c = Color.parseColor(hex)
+        val hell = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c) > 130
+        val t = Color.parseColor(if (hell) "#281402" else "#FFECB0")
+        return TileColors(c, t, t)
+    }
+
+    val KOPF = farbe("#3B8132")
+
     val INK = Color.parseColor("#FFE27A")
     val MUTED = Color.parseColor("#E6C566")
     val GOLD = Color.parseColor("#FFCF4A")
@@ -53,31 +56,56 @@ object Ui {
             if (stroke) setStroke(dp(ctx, 1), LINE)
         }
 
-    private fun shade(c: Int, f: Float): Int {
-        val hsv = FloatArray(3)
-        Color.colorToHSV(c, hsv)
-        hsv[2] = (hsv[2] * f).coerceIn(0f, 1f)
-        if (f > 1f) hsv[1] = (hsv[1] / f.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        return Color.HSVToColor(hsv)
+    private fun mix(a: Int, b: Int, f: Float) = Color.rgb(
+        (Color.red(a) + (Color.red(b) - Color.red(a)) * f).toInt(),
+        (Color.green(a) + (Color.green(b) - Color.green(a)) * f).toInt(),
+        (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f).toInt()
+    )
+
+    /** 3D-Kachel: Schatten, Seitenkante, schwarzer Rand mit feiner Goldlinie, gewölbte Fläche. */
+    fun tile3d(ctx: Context, fill: Int, faceColors: IntArray? = null, radiusDp: Int = 18): LayerDrawable {
+        fun px(v: Int) = dp(ctx, v)
+        fun box(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = px(r).toFloat() }
+        val face = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            faceColors ?: intArrayOf(mix(fill, Color.WHITE, 0.55f), mix(fill, Color.WHITE, 0.2f), fill,
+                mix(fill, Color.BLACK, 0.25f), mix(fill, Color.BLACK, 0.5f))
+        ).apply { cornerRadius = px(radiusDp - 4).toFloat() }
+        val ld = LayerDrawable(arrayOf(
+            box(Color.parseColor("#99000000"), radiusDp),
+            box(mix(fill, Color.BLACK, 0.65f), radiusDp),
+            box(Color.parseColor("#060606"), radiusDp),
+            box(Color.parseColor("#E8C25C"), radiusDp - 2),
+            box(Color.parseColor("#060606"), radiusDp - 3),
+            face
+        ))
+        ld.setLayerInset(0, px(4), px(7), 0, 0)
+        ld.setLayerInset(1, 0, px(4), px(4), px(3))
+        ld.setLayerInset(2, 0, 0, px(4), px(7))
+        ld.setLayerInset(3, px(2), px(2), px(6), px(9))
+        ld.setLayerInset(4, px(3), px(3), px(7), px(10))
+        ld.setLayerInset(5, px(4), px(4), px(8), px(11))
+        return ld
     }
 
-    /** Kachel mit 3D-Rand: Schatten, goldener Rahmen (hell oben links, dunkel unten rechts) und gewölbte Fläche. */
-    fun tile3d(ctx: Context, fill: Int, faceColors: IntArray? = null, radiusDp: Int = 18): LayerDrawable {
-        val r = dp(ctx, radiusDp).toFloat()
-        val shadow = GradientDrawable().apply { setColor(Color.parseColor("#80000000")); cornerRadius = r }
-        val rim = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#F6DE92"), Color.parseColor("#C79A2E"), Color.parseColor("#4A2E10"))
-        ).apply { cornerRadius = r }
-        val face = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            faceColors ?: intArrayOf(shade(fill, 1.4f), shade(fill, 1.1f), shade(fill, 0.85f), shade(fill, 0.55f))
-        ).apply { cornerRadius = r - dp(ctx, 3) }
-        val ld = LayerDrawable(arrayOf(shadow, rim, face))
-        ld.setLayerInset(0, dp(ctx, 3), dp(ctx, 6), 0, 0)
-        ld.setLayerInset(1, 0, 0, dp(ctx, 3), dp(ctx, 6))
-        ld.setLayerInset(2, dp(ctx, 3), dp(ctx, 3), dp(ctx, 6), dp(ctx, 9))
-        return ld
+    /** Rollbarer Bildschirm mit Hintergrundverlauf. */
+    fun screen(a: android.app.Activity): Pair<android.widget.ScrollView, LinearLayout> {
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(a, 24), dp(a, 12), dp(a, 24), dp(a, 24))
+        }
+        val scroll = android.widget.ScrollView(a).apply {
+            background = gradient()
+            addView(box)
+            setOnApplyWindowInsetsListener { v, insets ->
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                insets
+            }
+        }
+        a.window.decorView.setBackgroundColor(BG_TOP)
+        a.setContentView(scroll)
+        return scroll to box
     }
 
     /** Kachel drückt sich beim Antippen ein Stück nach unten. */

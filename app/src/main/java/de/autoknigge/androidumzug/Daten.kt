@@ -25,6 +25,8 @@ import java.io.OutputStream
 /** Schreibt Einträge in die ZIP-Datei, auf Wunsch AES-verschlüsselt. */
 class Zip(out: OutputStream, password: CharArray?) : AutoCloseable {
     private val encrypt = password != null
+    var count = 0
+        private set
     private val zip = if (password != null) ZipOutputStream(out, password) else ZipOutputStream(out)
 
     private fun params(name: String) = ZipParameters().apply {
@@ -38,6 +40,7 @@ class Zip(out: OutputStream, password: CharArray?) : AutoCloseable {
 
     fun add(name: String, input: InputStream) {
         zip.putNextEntry(params(name))
+        count++
         try {
             input.copyTo(zip, 65536)
         } finally {
@@ -135,6 +138,7 @@ object Daten {
                 table.append(listOf(name, kind, l, d.optString("data1", "")).joinToString(";") { csv(it) }).append("\r\n")
             }
             val o = JSONObject().put("name", name).put("konto", raw.optString(RawContacts.ACCOUNT_TYPE, "")).put("daten", list)
+                .put("kontoName", raw.optString(RawContacts.ACCOUNT_NAME, "")).put("_id", id)
             grossesFoto(c, id)?.let { o.put("foto", Base64.encodeToString(it, Base64.NO_WRAP)) }
             o.put("stern", raw.optInt(RawContacts.STARRED) == 1)
             val ton = raw.optString(RawContacts.CUSTOM_RINGTONE, "")
@@ -196,34 +200,5 @@ object Daten {
             .map { "${it.loadLabel(c.packageManager)} (${it.activityInfo.packageName})" }.distinct().sorted()
         zip.text("Apps/installierte_apps.txt", list.joinToString("\r\n"))
         report.add("Apps in der Liste: ${list.size}")
-    }
-
-    /** Packt einen Ordner rekursiv. Eigene Export-Dateien werden ausgelassen. */
-    fun folder(dir: File, base: File, zip: Zip, report: Report, skip: Set<File>, progress: (Int) -> Unit, count: LongArray) {
-        val children = dir.listFiles()
-        if (children == null) {
-            report.error("Ordner ${dir.relativeTo(base).path}")
-            return
-        }
-        for (f in children) {
-            if (f in skip) continue
-            // Verknüpfungen nicht verfolgen (Endlosschleifen)
-            if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue
-            if (f.isDirectory) {
-                folder(f, base, zip, report, skip, progress, count)
-            } else {
-                if (f.name.startsWith("AndroidUmzug_") && f.name.endsWith(".zip")) continue
-                // Erst öffnen: eine nicht lesbare Datei darf den Export nicht abbrechen.
-                val input = try { f.inputStream() } catch (e: Exception) {
-                    report.error(f.relativeTo(base).path)
-                    continue
-                }
-                // Fehler beim Schreiben (z. B. Speicher voll) brechen bewusst alles ab.
-                input.use { zip.add("Dateien/" + f.relativeTo(base).path, it) }
-                count[0]++
-                count[1] += f.length()
-                if (count[0] % 20L == 0L) progress(count[0].toInt())
-            }
-        }
     }
 }

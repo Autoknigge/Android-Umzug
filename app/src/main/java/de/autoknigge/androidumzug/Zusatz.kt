@@ -10,8 +10,6 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Reminders
 import android.provider.ContactsContract.RawContacts
-import android.provider.DocumentsContract
-import android.provider.DocumentsContract.Document
 import net.lingala.zip4j.io.inputstream.ZipInputStream
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,43 +18,6 @@ import java.util.TimeZone
 
 /** Zusätzliche Ordner/SD-Karte, Bluetooth-Liste, Konten-Übersicht, Kalender zurückspielen. */
 object Zusatz {
-
-    /** Packt einen vom Nutzer gewählten Ordner (auch SD-Karte oder USB). */
-    fun baum(c: Context, tree: Uri, zip: Zip, prefix: String, report: Report, count: LongArray, progress: (Int) -> Unit) {
-        val seen = HashSet<String>()
-        fun walk(id: String, path: String) {
-            if (!seen.add(id)) return
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
-            val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
-            val cursor = c.contentResolver.query(children, columns, null, null, null)
-            if (cursor == null) {
-                report.error("Ordner $path")
-                return
-            }
-            cursor.use {
-                while (it.moveToNext()) {
-                    val child = it.getString(0)
-                    val name = (it.getString(1) ?: "datei").replace('/', '_')
-                    if (it.getString(2) == Document.MIME_TYPE_DIR) {
-                        walk(child, "$path/$name")
-                    } else {
-                        if (name.startsWith("AndroidUmzug_") && name.endsWith(".zip")) continue
-                        val input = try {
-                            c.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, child))!!
-                        } catch (e: Exception) {
-                            report.error("$path/$name")
-                            continue
-                        }
-                        input.use { s -> zip.add("$path/$name", s) }
-                        count[0]++
-                        count[1] += it.getLong(3)
-                        if (count[0] % 20L == 0L) progress(count[0].toInt())
-                    }
-                }
-            }
-        }
-        walk(DocumentsContract.getTreeDocumentId(tree), prefix)
-    }
 
     fun bluetooth(c: Context, zip: Zip, report: Report) {
         val adapter = (c.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter

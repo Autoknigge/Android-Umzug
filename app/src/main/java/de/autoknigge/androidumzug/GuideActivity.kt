@@ -17,7 +17,7 @@ class GuideActivity : Activity() {
         fun add(v: android.view.View, top: Int) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(Ui.header(this, "So ziehst du um", "Schritt für Schritt aufs neue Handy", Ui.TILE_MOSS), 0)
+        add(Ui.header(this, "So ziehst du um", "Schritt für Schritt aufs neue Handy", Ui.KOPF), 0)
         for ((title, text) in Anleitung.abschnitte) {
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL

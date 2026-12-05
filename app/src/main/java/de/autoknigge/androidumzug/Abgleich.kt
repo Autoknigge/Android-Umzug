@@ -59,11 +59,16 @@ class Person(val name: String) {
     val gruppen = LinkedHashSet<String>()
     /** Nur auf dem Handy: beschreibbarer Eintrag (-1 = keiner) und dessen Konto. */
     var ziel = -1L
+    /** Nur ZIP: Zielkonto für neue Einträge. */
+    var zielTyp: String? = null
+    var zielName: String? = null
+    var quelle = ""
+    var getrennt = false
     var kontoTyp: String? = null
     var kontoName: String? = null
 }
 
-class Fall(val zip: Person, val handy: Person) {
+class Fall(val zip: Person, val handy: Person, val hinweis: String = "") {
     val neu: List<Feld>
     /** Gleicher Wert, andere Bezeichnung: Handy gegen ZIP. */
     val konflikte: List<Pair<Feld, Feld>>
@@ -93,6 +98,12 @@ class Fall(val zip: Person, val handy: Person) {
     val unterschiedlich get() = neu.isNotEmpty() || konflikte.isNotEmpty() || fotoNeu || fotoVerschieden
 }
 
+class Roh(val kontakte: List<JSONObject>, val gruppen: Map<Long, String>)
+
+data class Konto(val typ: String?, val name: String?) {
+    val anzeige get() = if (typ == null) "Nur auf dem Gerät" else "$name ($typ)"
+}
+
 class Plan(val neu: List<Person>, val faelle: List<Fall>, val gleich: List<Fall>)
 
 object Abgleich {
@@ -106,15 +117,40 @@ object Abgleich {
 
     private fun istMessenger(konto: String) = messenger.any { konto.contains(it, true) }
 
-    /** Fasst alle Einträge mit gleichem Namen (z. B. Google, SIM, WhatsApp) zu einer Person zusammen. */
+    private fun istLokal(typ: String) = typ.isEmpty() || listOf("sim", "phone", "local", "device").any { typ.contains(it, true) }
+
+    fun quelle(k: JSONObject): String {
+        val typ = k.optString("konto")
+        return when {
+            typ.contains("sim", true) -> "SIM-Karte"
+            istMessenger(typ) -> "Messenger-Apps"
+            istLokal(typ) -> "Nur Gerät"
+            else -> k.optString("kontoName").ifEmpty { "Konto" } + " (" + typ + ")"
+        }
+    }
+
+    /**
+     * Fasst Einträge mit gleichem Namen zusammen. Verschiedene echte Konten (z. B. privat und
+     * Geschäft) bleiben getrennt; SIM, Gerät und Messenger werden angehängt.
+     */
     private fun personen(kontakte: List<JSONObject>, gruppen: Map<Long, String>): List<Person> {
         val map = LinkedHashMap<String, Person>()
+        val erste = HashMap<String, Person>()
         var ohne = 0
-        for (k in kontakte.sortedBy { istMessenger(it.optString("konto")) }) {
+        fun rang(k: JSONObject) = k.optString("konto").let { if (istMessenger(it)) 2 else if (istLokal(it)) 1 else 0 }
+        for (k in kontakte.sortedBy { rang(it) }) {
             val name = k.optString("name").trim()
-            val key = if (name.isEmpty()) "#${ohne++}" else name.lowercase()
-            val p = map.getOrPut(key) { Person(name) }
+            val n = if (name.isEmpty()) "#${ohne++}" else name.lowercase()
+            val echt = rang(k) == 0
+            val p = if (echt) map.getOrPut(n + "|" + quelle(k)) { Person(name).also { it.quelle = quelle(k) } }
+            else erste[n] ?: map.getOrPut(n) { Person(name).also { it.quelle = quelle(k) } }
+            erste.getOrPut(n) { p }
             val fremd = istMessenger(k.optString("konto"))
+            if (!fremd && p.ziel < 0 && k.has("_id")) {
+                p.ziel = k.getLong("_id")
+                p.kontoTyp = k.optString("konto").ifEmpty { null }
+                p.kontoName = k.optString("kontoName").ifEmpty { null }
+            }
             val daten = k.getJSONArray("daten")
             var klein: ByteArray? = null
             for (i in 0 until daten.length()) {
@@ -153,22 +189,15 @@ object Abgleich {
         val list = raws.map { r ->
             val id = r.optLong(RawContacts._ID)
             val o = JSONObject().put("name", r.optString("display_name")).put("konto", r.optString(RawContacts.ACCOUNT_TYPE))
+                .put("kontoName", r.optString(RawContacts.ACCOUNT_NAME)).put("_id", id)
                 .put("daten", JSONArray(data[id].orEmpty()))
             Daten.grossesFoto(c, id)?.let { o.put("foto", Base64.encodeToString(it, Base64.NO_WRAP)) }
             o
         }
-        val result = personen(list, gruppenNamen(JSONArray(Daten.rows(c, ContactsContract.Groups.CONTENT_URI))))
-        val byName = raws.filter { !istMessenger(it.optString(RawContacts.ACCOUNT_TYPE)) }
-            .groupBy { it.optString("display_name").trim().lowercase() }
-        for (p in result) byName[p.name.lowercase()]?.firstOrNull()?.let { r ->
-            p.ziel = r.optLong(RawContacts._ID)
-            p.kontoTyp = r.optString(RawContacts.ACCOUNT_TYPE).ifEmpty { null }
-            p.kontoName = r.optString(RawContacts.ACCOUNT_NAME).ifEmpty { null }
-        }
-        return result
+        return personen(list, gruppenNamen(JSONArray(Daten.rows(c, ContactsContract.Groups.CONTENT_URI))))
     }
 
-    fun lesen(c: Context, input: InputStream, password: CharArray?): Plan {
+    fun lesen(input: InputStream, password: CharArray?): Roh {
         var kontakte: String? = null
         var gruppen = "[]"
         ZipInputStream(input, password).use { z ->
@@ -179,20 +208,69 @@ object Abgleich {
             }
         }
         val a = JSONObject(kontakte ?: throw IllegalStateException("Keine Kontaktsicherung in dieser ZIP")).getJSONArray("kontakte")
-        val zip = personen((0 until a.length()).map { a.getJSONObject(it) }, gruppenNamen(JSONArray(gruppen)))
+        return Roh((0 until a.length()).map { a.getJSONObject(it) }, gruppenNamen(JSONArray(gruppen)))
+    }
+
+    fun quellen(roh: Roh): List<String> = roh.kontakte.map { quelle(it) }.distinct().sorted()
+
+    /** Konten, in die auf diesem Handy geschrieben werden kann. */
+    fun konten(c: Context): List<Konto> {
+        val rows = Daten.rows(c, RawContacts.CONTENT_URI, "${RawContacts.DELETED}=0") +
+            Daten.rows(c, ContactsContract.Settings.CONTENT_URI)
+        return listOf(Konto(null, null)) + rows
+            .map { Konto(it.optString("account_type").ifEmpty { null }, it.optString("account_name").ifEmpty { null }) }
+            .filter { k -> k.typ != null && !istMessenger(k.typ) && !istLokal(k.typ) }.distinct()
+    }
+
+    private fun namensTeile(s: String) = s.lowercase().split(' ', ',', '.', '-').filter { it.isNotEmpty() }.sorted()
+
+    /** [auswahl]: gewählte Quellen mit Zielkonto (null = nur Gerät). */
+    fun planen(c: Context, roh: Roh, auswahl: Map<String, Konto?>): Plan {
+        val zip = personen(roh.kontakte.filter { quelle(it) in auswahl }, roh.gruppen)
+        zip.forEach { p ->
+            p.zielTyp = auswahl[p.quelle]?.typ
+            p.zielName = auswahl[p.quelle]?.name
+        }
         val handy = vonHandy(c)
-        val namen = handy.filter { it.name.isNotEmpty() }.associateBy { it.name.lowercase() }
+        val namen = handy.filter { it.name.isNotEmpty() }.groupBy { it.name.lowercase() }
+        val anzahl = zip.filter { it.name.isNotEmpty() }.groupingBy { it.name.lowercase() }.eachCount()
+        val werte = HashMap<String, Person>()
+        val teile = HashMap<List<String>, Person>()
+        for (h in handy) {
+            h.felder.filter { it.mime == K.Phone.CONTENT_ITEM_TYPE || it.mime == K.Email.CONTENT_ITEM_TYPE }
+                .forEach { werte.getOrPut(it.werteKey) { h } }
+            if (h.name.isNotEmpty()) teile.getOrPut(namensTeile(h.name)) { h }
+        }
         val neu = ArrayList<Person>()
         val faelle = ArrayList<Fall>()
         val gleich = ArrayList<Fall>()
+        fun einordnen(f: Fall) { if (f.unterschiedlich) faelle.add(f) else gleich.add(f) }
         for (p in zip) {
-            val h = if (p.name.isEmpty())
-                handy.firstOrNull { x -> x.name.isEmpty() && p.felder.all { f -> x.felder.any { it.key == f.key } } }
-            else namen[p.name.lowercase()]
-            if (h == null) neu.add(p) else Fall(p, h).let { if (it.unterschiedlich) faelle.add(it) else gleich.add(it) }
+            val n = p.name.lowercase()
+            val mehrfach = (anzahl[n] ?: 0) > 1
+            p.getrennt = mehrfach
+            if (p.name.isEmpty()) {
+                val h = handy.firstOrNull { x -> x.name.isEmpty() && p.felder.all { f -> x.felder.any { it.key == f.key } } }
+                if (h == null) neu.add(p) else einordnen(Fall(p, h))
+                continue
+            }
+            val kandidaten = namen[n].orEmpty()
+            val passend = kandidaten.firstOrNull { it.kontoName == (p.zielName ?: it.kontoName) && quelleGleich(p, it) }
+                ?: if (!mehrfach) kandidaten.firstOrNull() else null
+            if (passend != null) einordnen(Fall(p, passend))
+            else if (kandidaten.isNotEmpty()) {
+                // Gleicher Name in verschiedenen Konten: nie ungefragt mischen
+                einordnen(Fall(p, kandidaten[0], "Gleicher Name, anderes Konto (${p.quelle})").also { it.aktion = 1 })
+            } else {
+                val aehnlich = teile[namensTeile(p.name)] ?: p.felder.firstNotNullOfOrNull { werte[it.werteKey] }
+                if (aehnlich == null) neu.add(p)
+                else faelle.add(Fall(p, aehnlich, "Mögliche Dopplung mit: ${aehnlich.name}").also { it.aktion = 1 })
+            }
         }
         return Plan(neu, faelle, gleich)
     }
+
+    private fun quelleGleich(zip: Person, handy: Person) = zip.quelle == handy.quelle
 
     private fun werte(d: JSONObject): ContentValues {
         val v = ContentValues()
@@ -211,7 +289,7 @@ object Abgleich {
     private fun anlegen(c: Context, p: Person, felder: List<Feld>, foto: ByteArray?, getrennt: Boolean): Long {
         val ops = ArrayList<ContentProviderOperation>()
         val raw = ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
-            .withValue(RawContacts.ACCOUNT_TYPE, null).withValue(RawContacts.ACCOUNT_NAME, null)
+            .withValue(RawContacts.ACCOUNT_TYPE, p.zielTyp).withValue(RawContacts.ACCOUNT_NAME, p.zielName)
         if (getrennt) raw.withValue(RawContacts.AGGREGATION_MODE, RawContacts.AGGREGATION_MODE_DISABLED)
         ops.add(raw.build())
         fun row(v: ContentValues) = ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI)
@@ -276,16 +354,16 @@ object Abgleich {
             try { job() } catch (e: Exception) { fehler.add("${name.ifEmpty { "(ohne Name)" }}: ${e.message}") }
         }
         for (p in plan.neu) sicher(p.name) {
-            val id = anlegen(c, p, p.felder, p.foto, false)
+            val id = anlegen(c, p, p.felder, p.foto, p.getrennt)
             angelegt++
-            extras(c, p, id, null, null, null, toene)
+            extras(c, p, id, p.zielTyp, p.zielName, null, toene)
         }
         for (f in plan.faelle + plan.gleich) sicher(f.zip.name) {
             if (f.aktion == 2) { ausgelassen++; return@sicher }
             if (f.aktion == 1) {
                 val id = anlegen(c, f.zip, f.zip.felder, f.zip.foto, true)
                 angelegt++
-                extras(c, f.zip, id, null, null, null, toene)
+                extras(c, f.zip, id, f.zip.zielTyp, f.zip.zielName, null, toene)
                 return@sicher
             }
             val h = f.handy
@@ -298,8 +376,8 @@ object Abgleich {
                 // Nur Messenger-Einträge vorhanden: eigenen lokalen Eintrag anlegen
                 if (add.isEmpty() && foto == null) return@sicher
                 id = anlegen(c, f.zip, add, foto, false)
-                typ = null
-                konto = null
+                typ = f.zip.zielTyp
+                konto = f.zip.zielName
             } else {
                 for (x in add) c.contentResolver.insert(Data.CONTENT_URI, werte(x.json).apply { put(Data.RAW_CONTACT_ID, id) })
                 if (foto != null) {
@@ -333,7 +411,8 @@ object Abgleich {
         val ausgelasseneNamen = plan.faelle.filter { it.aktion == 2 }.map { it.zip.name.lowercase() }.toSet()
         for (p in plan.neu + (plan.faelle + plan.gleich).map { it.zip }) {
             if (p.name.isEmpty() || p.name.lowercase() in ausgelasseneNamen) continue
-            val da = jetzt[p.name.lowercase()].orEmpty().flatMap { it.felder }.map { it.werteKey }.toSet()
+            val ziele = plan.faelle.filter { it.zip === p && it.aktion == 0 }.map { it.handy.name.lowercase() } + p.name.lowercase()
+            val da = ziele.flatMap { jetzt[it].orEmpty() }.flatMap { it.felder }.map { it.werteKey }.toSet()
             p.felder.filter { it.werteKey !in da }.forEach { fehlt.add("${p.name}: ${it.anzeige(c)}") }
         }
         return "Neu angelegt: $angelegt\nErgänzt: $ergaenzt\nUnverändert gleich: ${plan.gleich.size}\nNicht übernommen: $ausgelassen\n" +

@@ -9,16 +9,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,30 +23,59 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private class Item(
-        val key: String, val title: String, val sub: String, val colors: Ui.TileColors,
+        val key: String, val title: String, val sub: String,
         val permissions: List<String> = emptyList(), val files: Boolean = false, var on: Boolean = true
     )
 
     private val pro by lazy { resources.getBoolean(R.bool.pro) }
 
     private val items by lazy { listOfNotNull(
-        Item("whatsapp", "💬 WhatsApp + Business", "Medien und Chat-Backups", Ui.TILE_PINE, files = true),
-        Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", Ui.TILE_YELLOW, listOf(Manifest.permission.READ_CONTACTS)),
-        Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", Ui.TILE_AMBER, files = true),
-        Item("kalender", "📅 Kalender", "Termine", Ui.TILE_TEAL, listOf(Manifest.permission.READ_CALENDAR)),
-        if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
-        Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal", Ui.TILE_AMBER),
-        Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt", Ui.TILE_PINE),
-        Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen", Ui.TILE_TEAL),
-        Item("bluetooth", "🔵 Bluetooth-Geräte", "Namensliste zum Neukoppeln", Ui.TILE_YELLOW,
+        Item("whatsapp", "💬 WhatsApp + Business", "Medien und Chat-Backups", files = true),
+        Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", listOf(Manifest.permission.READ_CONTACTS)),
+        Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", files = true),
+        Item("kalender", "📅 Kalender", "Termine", listOf(Manifest.permission.READ_CALENDAR)),
+        if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal"),
+        Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt"),
+        Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen"),
+        Item("bluetooth", "🔵 Bluetooth-Geräte", "Namensliste zum Neukoppeln",
             if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()),
-        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE),
-        if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen", Ui.TILE_MOSS)
+        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten"),
+        if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen")
     ) }
 
     private var password: CharArray? = null
     private var busy = false
-    private val ordner = LinkedHashSet<Uri>()
+    private var mehrere = false
+    private var nurNeu = false
+    private var farbIndex = 0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val poll = object : Runnable {
+        override fun run() {
+            if (ExportService.running) {
+                status.text = ExportService.status
+                handler.postDelayed(this, 500)
+            } else ExportService.result?.let {
+                ExportService.result = null
+                busy = false
+                status.text = "Fertig."
+                message("Ergebnis", it)
+            }
+        }
+    }
+
+    private fun farbe() = Ui.farbe(Ui.FARBEN[farbIndex++ % Ui.FARBEN.size])
+
+    override fun onResume() {
+        super.onResume()
+        if (ExportService.running) busy = true
+        handler.post(poll)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(poll)
+    }
     private lateinit var status: TextView
 
     private fun dp(v: Int) = Ui.dp(this, v)
@@ -63,35 +89,42 @@ class MainActivity : Activity() {
         fun add(v: android.view.View, top: Int = 6) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(Ui.header(this, getString(R.string.app_name), "Deine Daten in einer ZIP-Datei", Ui.TILE_MOSS), 0)
-        val guide = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.tile3d(this@MainActivity, Ui.TILE_MOSS.fill)
-            setPadding(dp(18), dp(10), dp(20), dp(16))
-            addView(Ui.text(this@MainActivity, "🧭 So ziehst du um", 17f, Ui.TILE_MOSS.title, true))
-            addView(Ui.text(this@MainActivity, "Anleitung für das neue Handy", 13f, Ui.TILE_MOSS.text, false))
-        }
-        Ui.pressEffect(this, guide)
-        guide.setOnClickListener { startActivity(Intent(this, GuideActivity::class.java)) }
-        add(guide)
-        for (item in items) add(tile(item))
+        add(Ui.header(this, getString(R.string.app_name), "Deine Daten in einer ZIP-Datei", Ui.KOPF), 0)
+        farbIndex = 0
+        add(link("🧭 So ziehst du um", "Anleitung für das neue Handy", GuideActivity::class.java))
+        add(link("✅ Checkliste", "Banking, ELSTER, 2FA und mehr", ChecklistActivity::class.java))
+        for (item in items) add(tile(item, farbe()))
         if (pro) add(Ui.button(this, "Notizen eintragen", false) {
             startActivity(Intent(this, NotesActivity::class.java))
         }, 10)
-        status = Ui.text(this, "Antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
-        add(status, 10)
-        add(Ui.button(this, "SD-Karte / Ordner hinzufügen", false) {
-            if (!busy) {
-                @Suppress("DEPRECATION")
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4)
-            }
-        }, 8)
-        add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
-        add(Ui.button(this, "Kontakte abgleichen", false) { pickRestore() })
-        add(Ui.button(this, "Kalender wiederherstellen", false) { pickCalendar() })
-        add(Ui.button(this, "Töne & Hintergrund übernehmen", false) { pickDevice() })
+        fun section(t: String) = add(Ui.text(this, t, 17f, Ui.GOLD, true), 18)
+        fun button(t: String, primary: Boolean = false, action: () -> Unit) = add(Ui.button(this, t, primary) { if (!busy) action() })
+        fun option(t: String, change: (Boolean) -> Unit) = add(android.widget.CheckBox(this).apply {
+            text = t
+            setTextColor(Ui.INK)
+            setOnCheckedChangeListener { _, v -> change(v) }
+        })
+        section("Vorbereiten")
+        button("SD-Karte / Ordner hinzufügen") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4)
+        }
+        button("Größe & Speicher prüfen") { sizes() }
+        button("Foto-/Video-Duplikate auswählen") { duplicates() }
+        button("Große Dateien abwählen") { bigFiles() }
+        section("Exportieren (altes Handy)")
+        option("Mehrere ZIPs in einen Ordner (je max. ca. 3,8 GB)") { mehrere = it }
+        option("Nur neue Dateien seit dem letzten Export") { nurNeu = it }
+        status = Ui.text(this, "Kacheln antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
+        add(status, 8)
+        button("ZIP exportieren", true) { startExport() }
+        section("Neues Handy")
+        button("Kontakte abgleichen") { pickRestore() }
+        button("Kalender wiederherstellen") { pickCalendar() }
+        button("Töne & Hintergrund übernehmen") { pickDevice() }
+        button("Vergleich: Was ist angekommen?") { pickCompare() }
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
-        fun link(label: String, url: String) = Ui.text(this, label, 13f, Ui.GOLD, true).apply {
+        fun web(label: String, url: String) = Ui.text(this, label, 13f, Ui.GOLD, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener {
@@ -100,11 +133,11 @@ class MainActivity : Activity() {
         }
         val foot = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            addView(link("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
-            addView(link("Impressum", "https://autoknigge.de/impressum"))
+            addView(web("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
+            addView(web("Impressum", "https://autoknigge.de/impressum"))
         }
         add(foot, 10)
-        add(link("Eine Idee von autoknigge.de", "https://autoknigge.de"), 0)
+        add(web("Eine Idee von autoknigge.de", "https://autoknigge.de"), 0)
 
         val scroll = ScrollView(this).apply {
             background = Ui.gradient()
@@ -119,23 +152,103 @@ class MainActivity : Activity() {
         setContentView(scroll)
     }
 
-    private fun tile(item: Item): LinearLayout {
-        val title = Ui.text(this, "", 17f, item.colors.title, true)
-        val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.tile3d(this@MainActivity, item.colors.fill)
-            setPadding(dp(18), dp(10), dp(20), dp(16))
-            addView(title)
-            addView(Ui.text(this@MainActivity, item.sub, 13f, item.colors.text, false))
+    private fun kachel(colors: Ui.TileColors, title: TextView, sub: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        background = Ui.tile3d(this@MainActivity, colors.fill)
+        setPadding(dp(16), dp(11), dp(20), dp(19))
+        title.gravity = Gravity.CENTER
+        addView(title)
+        addView(Ui.text(this@MainActivity, sub, 13f, colors.text, false).apply { gravity = Gravity.CENTER })
+        Ui.pressEffect(this@MainActivity, this)
+    }
+
+    private fun link(label: String, sub: String, target: Class<*>): LinearLayout {
+        val c = farbe()
+        return kachel(c, Ui.text(this, label, 17f, c.title, true), sub).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, target)) }
         }
+    }
+
+    private fun tile(item: Item, colors: Ui.TileColors): LinearLayout {
+        val title = Ui.text(this, "", 17f, colors.title, true)
+        val tile = kachel(colors, title, item.sub)
         fun show() {
             title.text = (if (item.on) "☑ " else "☐ ") + item.title
             tile.alpha = if (item.on) 1f else 0.55f
         }
         show()
-        Ui.pressEffect(this, tile)
         tile.setOnClickListener { if (!busy) { item.on = !item.on; show() } }
         return tile
+    }
+
+    /** Fragt bei Bedarf den Dateizugriff an; true = vorhanden. */
+    private fun fileAccess(): Boolean {
+        if (hasFileAccess()) return true
+        if (Build.VERSION.SDK_INT >= 30) {
+            AlertDialog.Builder(this).setTitle("Zugriff auf alle Dateien")
+                .setMessage("Bitte im nächsten Bildschirm erlauben. Danach zurückkehren und den Knopf erneut antippen.")
+                .setPositiveButton("Weiter") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Abbrechen", null).show()
+        } else requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 9)
+        return false
+    }
+
+    private fun on(key: String) = items.any { it.key == key && it.on }
+
+    private fun sizes() {
+        if (!fileAccess()) return
+        val chosen = items.filter { it.on }.map { it.key }.toSet()
+        val app = applicationContext
+        work("Größen werden berechnet …") {
+            Dateien.speicherBericht(app, Dateien.sammeln(app, "whatsapp" in chosen, "dateien" in chosen, null), chosen)
+        }
+    }
+
+    private fun duplicates() {
+        if (!fileAccess()) return
+        val app = applicationContext
+        val dateien = on("dateien")
+        var found = 0
+        work("Suche Duplikate …", {
+            if (found == 0) message("Duplikate", "Keine identischen Fotos oder Videos gefunden.")
+            else startActivity(Intent(this, AuswahlActivity::class.java))
+        }) {
+            val groups = Dateien.duplikate(Dateien.sammeln(app, false, dateien, null)) { progress("$it Dateien verglichen …") }
+            // Vorauswahl: je Gruppe eine Datei
+            Auswahl.duplikate.flatten().forEach { Auswahl.ausgeschlossen.remove(it.name) }
+            for (g in groups) {
+                val keep = Dateien.bevorzugt(g)
+                g.filter { it !== keep }.forEach { Auswahl.ausgeschlossen.add(it.name) }
+            }
+            Auswahl.duplikate = groups
+            found = groups.size
+            ""
+        }
+    }
+
+    private fun bigFiles() {
+        if (!fileAccess()) return
+        val app = applicationContext
+        val wa = on("whatsapp")
+        val dateien = on("dateien")
+        work("Suche große Dateien …", {
+            startActivity(Intent(this, AuswahlActivity::class.java).putExtra("gross", true))
+        }) {
+            Auswahl.gross = Dateien.sammeln(app, wa, dateien, null).sortedByDescending { it.size }.take(60)
+            ""
+        }
+    }
+
+    private fun pickCompare() {
+        if (!fileAccess()) return
+        val need = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALENDAR)
+        if (!need.all { granted(it) }) return requestPermissions(need, 6)
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 6)
     }
 
     private fun message(title: String, text: String) {
@@ -150,7 +263,7 @@ class MainActivity : Activity() {
     private fun startExport() {
         if (busy) return
         val chosen = items.filter { it.on }
-        if (chosen.isEmpty() && ordner.isEmpty()) return message("Nichts gewählt", "Bitte mindestens eine Kachel antippen.")
+        if (chosen.isEmpty() && Auswahl.ordner.isEmpty()) return message("Nichts gewählt", "Bitte mindestens eine Kachel antippen.")
         val needFiles = chosen.any { it.files }
         if (needFiles && Build.VERSION.SDK_INT >= 30 && !hasFileAccess()) {
             AlertDialog.Builder(this).setTitle("Zugriff auf alle Dateien")
@@ -168,6 +281,17 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == 9) return
+        if (requestCode == 6) {
+            if (granted(Manifest.permission.READ_CONTACTS) && granted(Manifest.permission.READ_CALENDAR)) pickCompare()
+            else message("Keine Berechtigung", "Für den Vergleich werden Kontakte und Kalender gelesen.")
+            return
+        }
+        if (requestCode == 7) {
+            // Auch ohne Benachrichtigungs-Erlaubnis läuft der Export
+            askTarget()
+            return
+        }
         if (requestCode == 5) {
             if (granted(Manifest.permission.READ_CALENDAR) && granted(Manifest.permission.WRITE_CALENDAR)) open(5)
             else message("Keine Berechtigung", "Ohne Kalender-Zugriff ist keine Wiederherstellung möglich.")
@@ -193,19 +317,27 @@ class MainActivity : Activity() {
     }
 
     private fun askPassword() {
+        if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+        } else askTarget()
+    }
+
+    private fun askTarget() {
         val field = passwordField()
         AlertDialog.Builder(this).setTitle("ZIP-Passwort (empfohlen)")
             .setMessage("Leer lassen = ohne Schutz. Ein vergessenes Passwort lässt sich nicht wiederherstellen. Zum Öffnen am PC z. B. 7-Zip verwenden.")
             .setView(field)
-            .setPositiveButton("Speicherort wählen") { _, _ ->
+            .setPositiveButton(if (mehrere) "Zielordner wählen" else "Speicherort wählen") { _, _ ->
                 password = field.text.toString().takeIf { it.isNotEmpty() }?.toCharArray()
-                val name = "AndroidUmzug_" + SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.GERMANY).format(Date()) + ".zip"
                 @Suppress("DEPRECATION")
-                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE, name), 1)
+                if (mehrere) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 8)
+                else startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE, "AndroidUmzug_${stamp()}.zip"), 1)
             }
             .setNegativeButton("Abbrechen", null).show()
     }
+
+    private fun stamp() = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.GERMANY).format(Date())
 
     private fun pickRestore() {
         if (busy) return
@@ -250,12 +382,22 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || busy) return
-        if (requestCode == 1) export(uri)
+        if (resultCode != RESULT_OK || data == null || busy) return
+        if (requestCode == 6) {
+            val clip = data.clipData
+            val zips = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+            askZipPassword("Vergleich", "Bei mehreren ZIPs alle auf einmal auswählen.") { pw ->
+                val app = applicationContext
+                work("Wird verglichen …") { Vergleich.pruefen(app, zips, pw) }
+            }
+            return
+        }
+        val uri = data.data ?: return
+        if (requestCode == 1) export(uri, false)
+        if (requestCode == 8) export(uri, true)
         if (requestCode == 4) {
-            ordner.add(uri)
-            status.text = "Zusätzliche Ordner im nächsten Export: ${ordner.size}"
+            Auswahl.ordner.add(uri)
+            status.text = "Zusätzliche Ordner im nächsten Export: ${Auswahl.ordner.size}"
         }
         if (requestCode == 5) askZipPassword("Kalender wiederherstellen", "Fehlende Termine kommen in einen neuen lokalen Kalender. Vorhandenes bleibt.") { pw ->
             val app = applicationContext
@@ -265,16 +407,16 @@ class MainActivity : Activity() {
         }
         if (requestCode == 2) askZipPassword("Kontakte abgleichen", "Zuerst wird nur verglichen.") { pw ->
             val app = applicationContext
-            var plan: Plan? = null
-            work("Kontakte werden verglichen …", {
-                plan?.let {
-                    RestoreActivity.plan = it
+            var roh: Roh? = null
+            work("Sicherung wird gelesen …", {
+                roh?.let {
+                    RestoreActivity.roh = it
                     RestoreActivity.zip = uri
                     RestoreActivity.password = pw
                     startActivity(Intent(this, RestoreActivity::class.java))
                 }
             }) {
-                plan = contentResolver.openInputStream(uri)!!.use { Abgleich.lesen(app, it, pw) }
+                roh = contentResolver.openInputStream(uri)!!.use { Abgleich.lesen(it, pw) }
                 ""
             }
         }
@@ -305,70 +447,16 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun export(uri: Uri) {
+    private fun export(uri: Uri, viele: Boolean) {
         val chosen = items.filter { it.on }.map { it.key }.toSet()
-        val pw = password
-        val app = applicationContext
-        work("Export läuft. App bitte geöffnet lassen.") {
-            val report = Report()
-            try {
-                Zip(contentResolver.openOutputStream(uri, "w")!!, pw).use { zip ->
-                    fun part(key: String, title: String, job: () -> Unit) {
-                        if (key !in chosen) return
-                        progress("Exportiere $title … App geöffnet lassen.")
-                        try { job() } catch (e: java.io.IOException) { throw e } catch (e: Exception) { report.error("$title: ${e.message}") }
-                    }
-                    part("kontakte", "Kontakte") { Daten.contacts(app, zip, report) }
-                    part("kalender", "Kalender") { Daten.calendar(app, zip, report) }
-                    part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
-                    part("toene", "Klingeltöne") { Geraet.toene(app, zip, report) }
-                    part("hintergrund", "Hintergrundbild") { Geraet.hintergrund(app, zip, report) }
-                    part("einstellungen", "Einstellungen") { Geraet.einstellungen(app, zip, report) }
-                    part("bluetooth", "Bluetooth") { Zusatz.bluetooth(app, zip, report) }
-                    part("apps", "App-Liste") { Daten.apps(app, zip, report) }
-
-                    part("notizen", "Notizen") { Notizen.export(app, zip, report) }
-
-                    @Suppress("DEPRECATION")
-                    val base = Environment.getExternalStorageDirectory()
-                    val whatsapp = listOf("Android/media/com.whatsapp", "Android/media/com.whatsapp.w4b", "WhatsApp", "WhatsApp Business")
-                        .map { File(base, it) }
-                    val count = LongArray(2)
-                    val tick: (Int) -> Unit = { progress("$it Dateien gepackt … App geöffnet lassen.") }
-                    part("whatsapp", "WhatsApp") {
-                        val found = whatsapp.filter { it.isDirectory }
-                        if (found.isEmpty()) report.error("Kein WhatsApp-Ordner gefunden")
-                        found.forEach {
-                            report.add("Ordner: ${it.relativeTo(base).path}")
-                            Daten.folder(it, base, zip, report, emptySet(), tick, count)
-                        }
-                    }
-                    part("dateien", "Dateien") {
-                        // "Android" enthält gesperrte App-Daten; die WhatsApp-Ordner haben eine eigene Kachel.
-                        val skip = (whatsapp + File(base, "Android")).toSet()
-                        Daten.folder(base, base, zip, report, skip, tick, count)
-                        report.add("Hinweis: Ordner Android (außer WhatsApp) ist nicht enthalten; SD-Karte nur, wenn hinzugefügt.")
-                    }
-                    ordner.toList().forEachIndexed { i, tree ->
-                        progress("Exportiere zusätzlichen Ordner ${i + 1} … App geöffnet lassen.")
-                        try {
-                            Zusatz.baum(app, tree, zip, "Weitere_Ordner/${i + 1}", report, count, tick)
-                        } catch (e: java.io.IOException) {
-                            throw e
-                        } catch (e: Exception) {
-                            report.error("Zusätzlicher Ordner ${i + 1}: ${e.message}")
-                        }
-                    }
-                    if ("whatsapp" in chosen || "dateien" in chosen || ordner.isNotEmpty()) report.add("Dateien: ${count[0]} (${count[1] / 1_000_000} MB)")
-                    zip.text("Anleitung.txt", "\uFEFF" + Anleitung.text())
-                    zip.text("Pruefbericht.txt", report.toString())
-                }
-            } catch (e: Throwable) {
-                // Unvollständige ZIP nicht liegen lassen
-                try { DocumentsContract.deleteDocument(contentResolver, uri) } catch (x: Exception) {}
-                throw e
-            }
-            report.toString().lines().take(30).joinToString("\n") + "\n\nVollständig in Pruefbericht.txt (in der ZIP)."
-        }
+        ExportService.job = ExportJob(uri, viele, password, chosen, nurNeu, stamp())
+        ExportService.running = true
+        ExportService.result = null
+        ExportService.status = "Export startet …"
+        busy = true
+        startForegroundService(Intent(this, ExportService::class.java))
+        status.text = "Export läuft im Hintergrund …"
+        handler.removeCallbacks(poll)
+        handler.postDelayed(poll, 500)
     }
 }

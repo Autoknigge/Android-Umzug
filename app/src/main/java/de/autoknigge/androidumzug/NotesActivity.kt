@@ -54,7 +54,7 @@ class NotesActivity : Activity() {
         fun add(v: android.view.View, top: Int = 8) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(Ui.header(this, "Eigene Notizen", "Was Android nicht auslesen lässt", Ui.TILE_MOSS), 0)
+        add(Ui.header(this, "Eigene Notizen", "Was Android nicht auslesen lässt", Ui.KOPF), 0)
         for ((key, title) in Notizen.fields) {
             add(Ui.text(this, title, 14f, Ui.INK, true), 14)
             val e = EditText(this).apply {

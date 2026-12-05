@@ -17,11 +17,15 @@ import android.widget.ScrollView
 /** Zeigt den Abgleich und fragt bei Unterschieden nach. Geschrieben wird erst nach "Übernehmen". */
 class RestoreActivity : Activity() {
     companion object {
-        var plan: Plan? = null
+        var roh: Roh? = null
         var zip: Uri? = null
         var password: CharArray? = null
     }
 
+    private var plan: Plan? = null
+    private var konten: List<Konto> = emptyList()
+    private val quellen = LinkedHashMap<String, Konto>()
+    private val aus = HashSet<String>()
     private var index = -1
     private var busy = false
     private lateinit var box: LinearLayout
@@ -49,13 +53,54 @@ class RestoreActivity : Activity() {
             }
         }
         setContentView(scroll)
-        if (plan == null) finish() else show()
+        val r = roh ?: return finish()
+        konten = Abgleich.konten(this)
+        for (q in Abgleich.quellen(r)) {
+            quellen[q] = konten.firstOrNull { q.startsWith(it.name ?: "\u0000") } ?: konten[0]
+        }
+        sources()
+    }
+
+    private fun sources() {
+        head("Quellen", "Woher und wohin?")
+        text("Haken = übernehmen. Darunter das Zielkonto für neue Kontakte.")
+        for (q in quellen.keys) {
+            add(CheckBox(this).apply {
+                this.text = q
+                setTextColor(Ui.INK)
+                isChecked = q !in aus
+                setOnCheckedChangeListener { _, v -> if (v) aus.remove(q) else aus.add(q) }
+            }, 14)
+            add(Ui.button(this, "Ziel: ${quellen[q]!!.anzeige}", false) {
+                AlertDialog.Builder(this).setTitle("Zielkonto für $q")
+                    .setItems(konten.map { it.anzeige }.toTypedArray()) { _, i -> quellen[q] = konten[i]; sources() }.show()
+            }, 4)
+        }
+        add(Ui.button(this, "Vergleichen", true) { compare() }, 14)
+        add(Ui.button(this, "Abbrechen", false) { finish() })
+    }
+
+    private fun compare() {
+        val r = roh ?: return
+        val auswahl = quellen.filterKeys { it !in aus }
+        val app = applicationContext
+        busy = true
+        head("Bitte warten", "Kontakte werden verglichen")
+        Thread {
+            val result = try { Result.success(Abgleich.planen(app, r, auswahl)) } catch (e: Throwable) { Result.failure(e) }
+            runOnUiThread {
+                busy = false
+                result.onSuccess { plan = it; index = -1; show() }.onFailure {
+                    AlertDialog.Builder(this).setMessage("Abgebrochen: ${it.message}").setPositiveButton("OK") { _, _ -> finish() }.show()
+                }
+            }
+        }.start()
     }
 
     private fun head(title: String, sub: String) {
         box.removeAllViews()
         scroll.scrollTo(0, 0)
-        add(Ui.header(this, title, sub, Ui.TILE_YELLOW), 0)
+        add(Ui.header(this, title, sub, Ui.KOPF), 0)
     }
 
     private fun show() {
@@ -64,7 +109,7 @@ class RestoreActivity : Activity() {
             head("Abgleich", "Noch ist nichts verändert")
             text("Neu auf diesem Handy: ${p.neu.size}\nGleich vorhanden: ${p.gleich.size}\nMit Unterschieden: ${p.faelle.size}", 17f)
             add(Ui.button(this, if (p.faelle.isEmpty()) "Weiter" else "Unterschiede ansehen", true) { index = 0; show() }, 14)
-            add(Ui.button(this, "Abbrechen", false) { finish() })
+            add(Ui.button(this, "Zurück zu den Quellen", false) { sources() })
         } else if (index < p.faelle.size) {
             fall(p.faelle[index], p.faelle.size)
         } else {
@@ -80,6 +125,8 @@ class RestoreActivity : Activity() {
 
     private fun fall(f: Fall, total: Int) {
         head(f.zip.name.ifEmpty { "(ohne Name)" }, "${index + 1} von $total")
+        if (f.hinweis.isNotEmpty()) add(Ui.text(this, f.hinweis, 15f, Ui.GOLD, true))
+        text("Quelle in der ZIP: ${f.zip.quelle}\nAuf dem Handy: ${f.handy.quelle}")
 
         val group = RadioGroup(this)
         listOf("Zusammenführen", "Als eigenen Kontakt anlegen", "Nicht übernehmen").forEachIndexed { i, label ->
@@ -140,7 +187,7 @@ class RestoreActivity : Activity() {
         add(Ui.button(this, "Weiter", true) { index++; show() }, 14)
         add(Ui.button(this, "Alle restlichen zusammenführen", false) {
             // Die folgenden Fälle behalten die Vorauswahl: Fehlendes ergänzen, Vorhandenes behalten.
-            index = plan!!.faelle.size
+            index = plan?.faelle?.size ?: 0
             show()
         })
         add(Ui.button(this, "Zurück", false) { index--; show() })
@@ -155,6 +202,7 @@ class RestoreActivity : Activity() {
         head("Bitte warten", "App geöffnet lassen")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         plan = null
+        roh = null
         Thread {
             val result = try {
                 val toene = contentResolver.openInputStream(uri)!!.use { Geraet.toeneAblegen(app, it, pw) }
@@ -174,6 +222,6 @@ class RestoreActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (busy) return
-        if (index >= 0) { index--; show() } else finish()
+        if (index >= 0 && plan != null) { index--; show() } else finish()
     }
 }
