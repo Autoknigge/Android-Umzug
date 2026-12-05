@@ -27,5 +27,6 @@
             </intent-filter>
         </activity>
         <activity android:name=".NotesActivity" android:exported="false" />
+        <activity android:name=".GuideActivity" android:exported="false" />
     </application>
 </manifest>

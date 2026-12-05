@@ -58,6 +58,16 @@ class MainActivity : Activity() {
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
         add(Ui.header(this, getString(R.string.app_name), "Deine Daten in einer ZIP-Datei", Ui.TILE_MOSS), 0)
+        val guide = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.tile3d(this@MainActivity, Ui.TILE_MOSS.fill)
+            setPadding(dp(18), dp(10), dp(20), dp(16))
+            addView(Ui.text(this@MainActivity, "🧭 So ziehst du um", 17f, Ui.TILE_MOSS.title, true))
+            addView(Ui.text(this@MainActivity, "Anleitung für das neue Handy", 13f, Ui.TILE_MOSS.text, false))
+        }
+        Ui.pressEffect(this, guide)
+        guide.setOnClickListener { startActivity(Intent(this, GuideActivity::class.java)) }
+        add(guide)
         for (item in items) add(tile(item))
         if (pro) add(Ui.button(this, "Notizen eintragen", false) {
             startActivity(Intent(this, NotesActivity::class.java))
@@ -271,6 +281,7 @@ class MainActivity : Activity() {
                         report.add("Hinweis: SD-Karte und Ordner Android (außer WhatsApp) sind nicht enthalten.")
                     }
                     if ("whatsapp" in chosen || "dateien" in chosen) report.add("Dateien: ${count[0]} (${count[1] / 1_000_000} MB)")
+                    zip.text("Anleitung.txt", "\uFEFF" + Anleitung.text())
                     zip.text("Pruefbericht.txt", report.toString())
                 }
             } catch (e: Throwable) {
