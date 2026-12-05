@@ -90,7 +90,7 @@ object Dateien {
             found.forEach { walk(it, "whatsapp", emptySet(), out, report) }
         }
         // "Android" enthält gesperrte App-Daten; WhatsApp hat eine eigene Kachel.
-        if (dateien) walk(base, "dateien", (wa + File(base, "Android")).toSet(), out, report)
+        if (dateien) walk(base, "dateien", (wa + File(base, "Android") + File(base, Aufraeumen.ZIEL)).toSet(), out, report)
         Auswahl.ordner.toList().forEachIndexed { i, tree ->
             try {
                 baum(c, tree, "Weitere_Ordner/${i + 1}", out, report)

@@ -105,6 +105,14 @@ class MainActivity : Activity() {
             setTextColor(Ui.INK)
             setOnCheckedChangeListener { _, v -> change(v) }
         })
+        section("Aufräumen (auch ohne Umzug)")
+        button("🧹 Duplikate aufräumen") {
+            if (fileAccess()) {
+                if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9)
+                } else startActivity(Intent(this, AufraeumActivity::class.java))
+            }
+        }
         section("Vorbereiten")
         button("SD-Karte / Ordner hinzufügen") {
             @Suppress("DEPRECATION")

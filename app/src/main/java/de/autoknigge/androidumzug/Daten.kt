@@ -196,11 +196,30 @@ object Daten {
     fun calls(c: Context, zip: Zip, report: Report) =
         table(c, zip, report, CallLog.Calls.CONTENT_URI, "Anrufe/anrufliste.json", "Anrufe")
 
+    private fun herkunft(c: Context, pkg: String, flags: Int): String {
+        val link = "https://play.google.com/store/apps/details?id=$pkg"
+        val quelle = try {
+            @Suppress("DEPRECATION")
+            if (android.os.Build.VERSION.SDK_INT >= 30) c.packageManager.getInstallSourceInfo(pkg).installingPackageName
+            else c.packageManager.getInstallerPackageName(pkg)
+        } catch (e: Exception) {
+            null
+        }
+        return when {
+            quelle == "com.android.vending" -> link
+            flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 -> "vorinstalliert"
+            else -> "nicht aus dem Play Store (${quelle ?: "Quelle unbekannt"}); eventuell: $link"
+        }
+    }
+
     fun apps(c: Context, zip: Zip, report: Report) {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         val list = c.packageManager.queryIntentActivities(i, 0)
-            .map { "${it.loadLabel(c.packageManager)} (${it.activityInfo.packageName})" }.distinct().sorted()
+            .map {
+                val pkg = it.activityInfo.packageName
+                "${it.loadLabel(c.packageManager)} ($pkg)\r\n   ${herkunft(c, pkg, it.activityInfo.applicationInfo.flags)}"
+            }.distinct().sorted()
         zip.text("Apps/installierte_apps.txt", list.joinToString("\r\n"))
         report.add("Apps in der Liste: ${list.size}")
     }
