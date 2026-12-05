@@ -18,11 +18,15 @@ object Anleitung {
             "4. WhatsApp mit derselben Nummer einrichten und Wiederherstellen wählen.\n" +
             "Bei verschlüsseltem Backup brauchst du dessen Passwort oder Schlüssel. Liegt in der ZIP stattdessen ein Ordner Dateien/WhatsApp (ältere Handys), diesen direkt in den Gerätespeicher kopieren.",
         "Kontakte" to
-            "Android Umzug auf dem neuen Handy installieren → Kontakte wiederherstellen → ZIP wählen.\n" +
-            "Die Kontakte werden zusätzlich angelegt; sind schon welche da, entstehen Doppelte. Gruppen werden nicht wiederhergestellt.\n" +
+            "Android Umzug auf dem neuen Handy installieren → Kontakte abgleichen → ZIP wählen.\n" +
+            "Neue Kontakte werden angelegt, gleiche übersprungen. Bei Unterschieden wählst du selbst. Gelöscht wird nichts. Neue Kontakte liegen lokal auf dem Gerät.\n" +
             "Zum Nachsehen: Kontakte/kontakte.csv.",
         "Fotos und Dateien" to
             "ZIP entpacken und den Inhalt des Ordners Dateien in den Gerätespeicher kopieren.",
+        "Töne und Hintergrund" to
+            "Töne & Hintergrund übernehmen → ZIP wählen. Töne erst ab Android 10. Das Hintergrundbild ist nur dabei, wenn Android das Auslesen erlaubt hat.",
+        "Wecker und Benachrichtigungen" to
+            "Diese Einstellungen kann keine App auslesen. Vorher notieren oder Screenshots machen und auf dem neuen Handy selbst einstellen.",
         "Kalender und Listen" to
             "Kalender, Anrufliste und App-Liste liegen nur zum Nachschlagen in der ZIP. Termine am besten über das Google- oder Herstellerkonto synchronisieren.",
         "Von Hand einrichten" to

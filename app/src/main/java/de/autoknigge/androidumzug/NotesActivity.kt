@@ -21,6 +21,8 @@ object Notizen {
         "mail" to "E-Mail-Konten: Adresse, Server, Ports (keine Passwörter)",
         "wlan" to "WLAN und Bluetooth-Geräte (keine Passwörter)",
         "anzeige" to "Anzeige, Töne, Hintergrundbild, sonstige Einstellungen",
+        "wecker" to "Wecker: Uhrzeiten, Tage, Töne",
+        "benachrichtigung" to "Benachrichtigungen: was bei welcher App an oder aus ist",
         "apps" to "Apps: was neu einzurichten ist",
         "sonst" to "Sonstiges"
     )

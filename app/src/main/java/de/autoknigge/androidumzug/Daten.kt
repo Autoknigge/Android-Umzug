@@ -1,6 +1,5 @@
 package de.autoknigge.androidumzug
 
-import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -13,7 +12,6 @@ import android.provider.ContactsContract.CommonDataKinds as K
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
 import android.util.Base64
-import net.lingala.zip4j.io.inputstream.ZipInputStream
 import net.lingala.zip4j.io.outputstream.ZipOutputStream
 import net.lingala.zip4j.model.ZipParameters
 import net.lingala.zip4j.model.enums.CompressionMethod
@@ -79,7 +77,7 @@ object Daten {
         return o
     }
 
-    private fun rows(c: Context, uri: Uri, selection: String? = null, args: Array<String>? = null): List<JSONObject> {
+    fun rows(c: Context, uri: Uri, selection: String? = null, args: Array<String>? = null): List<JSONObject> {
         val cur = c.contentResolver.query(uri, null, selection, args, null) ?: throw IllegalStateException("Keine Antwort vom System")
         return cur.use { val list = ArrayList<JSONObject>(); while (it.moveToNext()) list.add(it.toJson()); list }
     }
@@ -101,6 +99,13 @@ object Daten {
         }
     }
 
+    fun grossesFoto(c: Context, id: Long): ByteArray? = try {
+        val uri = Uri.withAppendedPath(ContentUris.withAppendedId(RawContacts.CONTENT_URI, id), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
+        c.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.createInputStream().readBytes() }
+    } catch (e: Exception) {
+        null // kein großes Foto vorhanden; das kleine steckt in den Daten
+    }
+
     fun contacts(c: Context, zip: Zip, report: Report) {
         val data = rows(c, Data.CONTENT_URI).groupBy { it.optLong(Data.RAW_CONTACT_ID) }
         val raws = rows(c, RawContacts.CONTENT_URI, "${RawContacts.DELETED}=0")
@@ -113,6 +118,7 @@ object Daten {
             K.StructuredPostal.CONTENT_ITEM_TYPE to "Adresse", K.Note.CONTENT_ITEM_TYPE to "Notiz",
             K.Organization.CONTENT_ITEM_TYPE to "Firma", K.Website.CONTENT_ITEM_TYPE to "Webseite"
         )
+        val toene = HashMap<String, String>()
         for (raw in raws) {
             val id = raw.optLong(RawContacts._ID)
             val name = raw.optString("display_name", "")
@@ -129,14 +135,10 @@ object Daten {
                 table.append(listOf(name, kind, l, d.optString("data1", "")).joinToString(";") { csv(it) }).append("\r\n")
             }
             val o = JSONObject().put("name", name).put("konto", raw.optString(RawContacts.ACCOUNT_TYPE, "")).put("daten", list)
-            try {
-                val photo = Uri.withAppendedPath(ContentUris.withAppendedId(RawContacts.CONTENT_URI, id), RawContacts.DisplayPhoto.CONTENT_DIRECTORY)
-                c.contentResolver.openAssetFileDescriptor(photo, "r")?.use { fd ->
-                    o.put("foto", Base64.encodeToString(fd.createInputStream().readBytes(), Base64.NO_WRAP))
-                }
-            } catch (e: Exception) {
-                // kein großes Foto vorhanden; das kleine steckt in den Daten
-            }
+            grossesFoto(c, id)?.let { o.put("foto", Base64.encodeToString(it, Base64.NO_WRAP)) }
+            o.put("stern", raw.optInt(RawContacts.STARRED) == 1)
+            val ton = raw.optString(RawContacts.CUSTOM_RINGTONE, "")
+            if (ton.isNotEmpty()) o.put("klingelton", toene.getOrPut(ton) { Geraet.ton(c, zip, Uri.parse(ton), "kontakt${toene.size}", report) })
             all.put(o)
         }
         zip.text("Kontakte/kontakte.json", JSONObject().put("version", 1).put("kontakte", all).toString())
@@ -168,71 +170,6 @@ object Daten {
             vcf.delete()
         }
         report.add("Kontakt-Einträge: ${raws.size}, Telefonnummern: $phones, eigene Bezeichnungen: $labels")
-    }
-
-    private val restorable = setOf(
-        K.StructuredName.CONTENT_ITEM_TYPE, K.Phone.CONTENT_ITEM_TYPE, K.Email.CONTENT_ITEM_TYPE,
-        K.StructuredPostal.CONTENT_ITEM_TYPE, K.Organization.CONTENT_ITEM_TYPE, K.Note.CONTENT_ITEM_TYPE,
-        K.Website.CONTENT_ITEM_TYPE, K.Im.CONTENT_ITEM_TYPE, K.Nickname.CONTENT_ITEM_TYPE,
-        K.Event.CONTENT_ITEM_TYPE, K.Relation.CONTENT_ITEM_TYPE, K.SipAddress.CONTENT_ITEM_TYPE
-    )
-
-    /** Liest kontakte.json aus der ZIP und legt die Kontakte lokal auf dem Gerät neu an. */
-    fun restore(c: Context, input: InputStream, password: CharArray?): String {
-        var json: String? = null
-        ZipInputStream(input, password).use { z ->
-            while (true) {
-                val e = z.nextEntry ?: break
-                if (e.fileName == "Kontakte/kontakte.json") {
-                    json = z.readBytes().toString(Charsets.UTF_8)
-                    break
-                }
-            }
-        }
-        val list = JSONObject(json ?: throw IllegalStateException("Keine Kontaktsicherung in dieser ZIP")).getJSONArray("kontakte")
-        var ok = 0
-        var failed = 0
-        var skipped = 0
-        for (i in 0 until list.length()) {
-            val contact = list.getJSONObject(i)
-            val ops = ArrayList<ContentProviderOperation>()
-            ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
-                .withValue(RawContacts.ACCOUNT_TYPE, null).withValue(RawContacts.ACCOUNT_NAME, null).build())
-            fun row(mime: String) = ContentProviderOperation.newInsert(Data.CONTENT_URI)
-                .withValueBackReference(Data.RAW_CONTACT_ID, 0).withValue(Data.MIMETYPE, mime)
-            val data = contact.getJSONArray("daten")
-            var smallPhoto: String? = null
-            for (j in 0 until data.length()) {
-                val d = data.getJSONObject(j)
-                val mime = d.optString(Data.MIMETYPE)
-                if (mime == K.Photo.CONTENT_ITEM_TYPE) {
-                    smallPhoto = d.optJSONObject("data15")?.optString("base64")
-                    continue
-                }
-                if (mime == K.GroupMembership.CONTENT_ITEM_TYPE) continue
-                if (mime !in restorable) { skipped++; continue }
-                val b = row(mime)
-                for (n in 1..14) {
-                    // Bei Namen setzt das System den Anzeigenamen aus den Teilen selbst zusammen.
-                    val key = "data$n"
-                    if (d.has(key)) b.withValue(key, d.get(key))
-                }
-                b.withValue(Data.IS_PRIMARY, d.optInt(Data.IS_PRIMARY, 0))
-                ops.add(b.build())
-            }
-            val photo = contact.optString("foto", "").ifEmpty { smallPhoto ?: "" }
-            if (photo.isNotEmpty()) {
-                ops.add(row(K.Photo.CONTENT_ITEM_TYPE).withValue(K.Photo.PHOTO, Base64.decode(photo, Base64.NO_WRAP)).build())
-            }
-            try {
-                c.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
-                ok++
-            } catch (e: Exception) {
-                failed++
-            }
-        }
-        return "Wiederhergestellt: $ok Kontakt-Einträge\nFehlgeschlagen: $failed\n" +
-            "Übersprungene Sonderfelder fremder Apps: $skipped"
     }
 
     private fun table(c: Context, zip: Zip, report: Report, uri: Uri, file: String, title: String) {

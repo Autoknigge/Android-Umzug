@@ -38,6 +38,9 @@ class MainActivity : Activity() {
         Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", Ui.TILE_AMBER, files = true),
         Item("kalender", "📅 Kalender", "Termine", Ui.TILE_TEAL, listOf(Manifest.permission.READ_CALENDAR)),
         if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal", Ui.TILE_AMBER),
+        Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt", Ui.TILE_PINE),
+        Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen", Ui.TILE_TEAL),
         Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE),
         if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen", Ui.TILE_MOSS)
     ) }
@@ -75,7 +78,8 @@ class MainActivity : Activity() {
         status = Ui.text(this, "Antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
         add(status, 10)
         add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
-        add(Ui.button(this, "Kontakte wiederherstellen", false) { pickRestore() })
+        add(Ui.button(this, "Kontakte abgleichen", false) { pickRestore() })
+        add(Ui.button(this, "Töne & Hintergrund übernehmen", false) { pickDevice() })
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
         fun link(label: String, url: String) = Ui.text(this, label, 13f, Ui.GOLD, true).apply {
             gravity = Gravity.CENTER
@@ -194,6 +198,30 @@ class MainActivity : Activity() {
         else openZip()
     }
 
+    private fun pickDevice() {
+        if (busy) return
+        if (!Settings.System.canWrite(this)) {
+            AlertDialog.Builder(this).setTitle("Töne automatisch setzen?")
+                .setMessage("Dafür braucht die App „Systemeinstellungen ändern“. Ohne diese Erlaubnis werden die Töne nur gespeichert.")
+                .setPositiveButton("Erlauben") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Ohne weiter") { _, _ -> open(3) }.show()
+        } else open(3)
+    }
+
+    private fun open(request: Int) {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), request)
+    }
+
+    private fun askZipPassword(title: String, info: String, then: (CharArray?) -> Unit) {
+        val field = passwordField()
+        AlertDialog.Builder(this).setTitle(title).setMessage("$info\n\nPasswort der ZIP (sonst leer):").setView(field)
+            .setPositiveButton("Weiter") { _, _ -> then(field.text.toString().takeIf { it.isNotEmpty() }?.toCharArray()) }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun openZip() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
@@ -204,24 +232,30 @@ class MainActivity : Activity() {
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null || busy) return
         if (requestCode == 1) export(uri)
-        if (requestCode == 2) {
-            val field = passwordField()
-            AlertDialog.Builder(this).setTitle("Kontakte wiederherstellen")
-                .setMessage("Die Kontakte werden zusätzlich angelegt (nur auf dem Gerät). Vorhandene werden nicht abgeglichen, es können Doppelte entstehen. Nur auf einem Handy ohne diese Kontakte verwenden.\n\nPasswort der ZIP (sonst leer):")
-                .setView(field)
-                .setPositiveButton("Wiederherstellen") { _, _ ->
-                    val pw = field.text.toString().takeIf { it.isNotEmpty() }?.toCharArray()
-                    work("Kontakte werden wiederhergestellt …") {
-                        contentResolver.openInputStream(uri)!!.use { Daten.restore(applicationContext, it, pw) }
-                    }
+        if (requestCode == 2) askZipPassword("Kontakte abgleichen", "Zuerst wird nur verglichen.") { pw ->
+            val app = applicationContext
+            var plan: Plan? = null
+            work("Kontakte werden verglichen …", {
+                plan?.let {
+                    RestoreActivity.plan = it
+                    RestoreActivity.zip = uri
+                    RestoreActivity.password = pw
+                    startActivity(Intent(this, RestoreActivity::class.java))
                 }
-                .setNegativeButton("Abbrechen", null).show()
+            }) {
+                plan = contentResolver.openInputStream(uri)!!.use { Abgleich.lesen(app, it, pw) }
+                ""
+            }
+        }
+        if (requestCode == 3) askZipPassword("Töne & Hintergrund", "Ersetzt die jetzigen Töne und Hintergrundbilder, soweit in der ZIP vorhanden.") { pw ->
+            val app = applicationContext
+            work("Wird übernommen …") { Geraet.uebernehmen(app, { contentResolver.openInputStream(uri)!! }, pw) }
         }
     }
 
     private fun progress(text: String) = runOnUiThread { status.text = text }
 
-    private fun work(start: String, job: () -> String) {
+    private fun work(start: String, after: () -> Unit = {}, job: () -> String) {
         busy = true
         status.text = start
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -235,7 +269,7 @@ class MainActivity : Activity() {
                 busy = false
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 status.text = "Fertig."
-                message("Ergebnis", result)
+                if (result.isEmpty()) after() else message("Ergebnis", result)
             }
         }.start()
     }
@@ -256,6 +290,9 @@ class MainActivity : Activity() {
                     part("kontakte", "Kontakte") { Daten.contacts(app, zip, report) }
                     part("kalender", "Kalender") { Daten.calendar(app, zip, report) }
                     part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
+                    part("toene", "Klingeltöne") { Geraet.toene(app, zip, report) }
+                    part("hintergrund", "Hintergrundbild") { Geraet.hintergrund(app, zip, report) }
+                    part("einstellungen", "Einstellungen") { Geraet.einstellungen(app, zip, report) }
                     part("apps", "App-Liste") { Daten.apps(app, zip, report) }
 
                     part("notizen", "Notizen") { Notizen.export(app, zip, report) }
