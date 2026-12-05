@@ -6,7 +6,7 @@ object Anleitung {
         "Vor dem Export (altes Handy)" to
             "1. In WhatsApp und WhatsApp Business: Einstellungen → Chats → Chat-Backup → Sichern.\n" +
             "2. In Android Umzug exportieren und den Prüfbericht lesen.\n" +
-            "3. Die ZIP auf USB-Stick, SD-Karte oder PC bringen.\n" +
+            "3. Die ZIP auf USB-Stick oder SD-Karte (exFAT, nicht FAT32 bei über 4 GB) oder per Kabel auf den PC bringen. Sensible Daten nur mit ZIP-Passwort weitergeben.\n" +
             "4. Das alte Handy erst löschen, wenn auf dem neuen alles geprüft ist.",
         "WhatsApp: empfohlener Weg" to
             "Altes Handy: Einstellungen → Chats → Chats übertragen (QR-Code) und den Anweisungen folgen. Alternativ das Chat-Backup über Google verwenden.\n" +
@@ -28,7 +28,14 @@ object Anleitung {
         "Wecker und Benachrichtigungen" to
             "Diese Einstellungen kann keine App auslesen. Vorher notieren oder Screenshots machen und auf dem neuen Handy selbst einstellen.",
         "Kalender und Listen" to
-            "Kalender, Anrufliste und App-Liste liegen nur zum Nachschlagen in der ZIP. Termine am besten über das Google- oder Herstellerkonto synchronisieren.",
+            "Termine: Kalender wiederherstellen → ZIP wählen. Wer über ein Konto synchronisiert, braucht das nicht. Anrufliste, App-Liste und Bluetooth-Liste sind zum Nachschlagen.",
+        "Apps, die du neu freischalten musst" to
+            "Solange das alte Handy noch funktioniert:\n" +
+            "• Authenticator- bzw. 2FA-Apps\n" +
+            "• Banking- und TAN-Apps\n" +
+            "• ELSTER: ElsterSecure auf dem neuen Gerät neu verknüpfen; eine vorhandene Zertifikatsdatei sicher aufbewahren und mitnehmen\n" +
+            "• Krankenversicherung (privat oder gesetzlich) und andere Versicherungs-Apps: Zugang bzw. Gerät neu registrieren, Belege vorher prüfen\n" +
+            "• eSIM (Anbieter fragen), Messenger wie Signal oder Threema, Passwörter und Passkeys, Smartwatch",
         "Von Hand einrichten" to
             "E-Mail-Konten, Passwörter, Startbildschirm und Ordner, Systemeinstellungen und App-Daten kann Android Umzug nicht übertragen. Dafür das Umzugstool des Herstellers (z. B. Samsung Smart Switch) oder das Google-Backup nutzen und den Rest selbst einrichten. Banking- und Authentifizierungs-Apps vorher nach Anleitung des Anbieters umziehen."
     )

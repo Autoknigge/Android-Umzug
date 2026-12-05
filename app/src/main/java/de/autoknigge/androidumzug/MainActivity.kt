@@ -41,12 +41,15 @@ class MainActivity : Activity() {
         Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal", Ui.TILE_AMBER),
         Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt", Ui.TILE_PINE),
         Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen", Ui.TILE_TEAL),
+        Item("bluetooth", "🔵 Bluetooth-Geräte", "Namensliste zum Neukoppeln", Ui.TILE_YELLOW,
+            if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()),
         Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE),
         if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen", Ui.TILE_MOSS)
     ) }
 
     private var password: CharArray? = null
     private var busy = false
+    private val ordner = LinkedHashSet<Uri>()
     private lateinit var status: TextView
 
     private fun dp(v: Int) = Ui.dp(this, v)
@@ -77,8 +80,15 @@ class MainActivity : Activity() {
         }, 10)
         status = Ui.text(this, "Antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
         add(status, 10)
+        add(Ui.button(this, "SD-Karte / Ordner hinzufügen", false) {
+            if (!busy) {
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4)
+            }
+        }, 8)
         add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
         add(Ui.button(this, "Kontakte abgleichen", false) { pickRestore() })
+        add(Ui.button(this, "Kalender wiederherstellen", false) { pickCalendar() })
         add(Ui.button(this, "Töne & Hintergrund übernehmen", false) { pickDevice() })
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
         fun link(label: String, url: String) = Ui.text(this, label, 13f, Ui.GOLD, true).apply {
@@ -140,7 +150,7 @@ class MainActivity : Activity() {
     private fun startExport() {
         if (busy) return
         val chosen = items.filter { it.on }
-        if (chosen.isEmpty()) return message("Nichts gewählt", "Bitte mindestens eine Kachel antippen.")
+        if (chosen.isEmpty() && ordner.isEmpty()) return message("Nichts gewählt", "Bitte mindestens eine Kachel antippen.")
         val needFiles = chosen.any { it.files }
         if (needFiles && Build.VERSION.SDK_INT >= 30 && !hasFileAccess()) {
             AlertDialog.Builder(this).setTitle("Zugriff auf alle Dateien")
@@ -158,6 +168,11 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == 5) {
+            if (granted(Manifest.permission.READ_CALENDAR) && granted(Manifest.permission.WRITE_CALENDAR)) open(5)
+            else message("Keine Berechtigung", "Ohne Kalender-Zugriff ist keine Wiederherstellung möglich.")
+            return
+        }
         if (requestCode == 2) {
             if (granted(Manifest.permission.WRITE_CONTACTS)) openZip()
             else message("Keine Berechtigung", "Ohne Kontakt-Zugriff ist keine Wiederherstellung möglich.")
@@ -222,6 +237,12 @@ class MainActivity : Activity() {
             .setNegativeButton("Abbrechen", null).show()
     }
 
+    private fun pickCalendar() {
+        if (busy) return
+        val need = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        if (need.all { granted(it) }) open(5) else requestPermissions(need, 5)
+    }
+
     private fun openZip() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
@@ -232,6 +253,16 @@ class MainActivity : Activity() {
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null || busy) return
         if (requestCode == 1) export(uri)
+        if (requestCode == 4) {
+            ordner.add(uri)
+            status.text = "Zusätzliche Ordner im nächsten Export: ${ordner.size}"
+        }
+        if (requestCode == 5) askZipPassword("Kalender wiederherstellen", "Fehlende Termine kommen in einen neuen lokalen Kalender. Vorhandenes bleibt.") { pw ->
+            val app = applicationContext
+            work("Termine werden eingetragen …") {
+                contentResolver.openInputStream(uri)!!.use { Zusatz.kalenderZurueck(app, it, pw) }
+            }
+        }
         if (requestCode == 2) askZipPassword("Kontakte abgleichen", "Zuerst wird nur verglichen.") { pw ->
             val app = applicationContext
             var plan: Plan? = null
@@ -293,6 +324,7 @@ class MainActivity : Activity() {
                     part("toene", "Klingeltöne") { Geraet.toene(app, zip, report) }
                     part("hintergrund", "Hintergrundbild") { Geraet.hintergrund(app, zip, report) }
                     part("einstellungen", "Einstellungen") { Geraet.einstellungen(app, zip, report) }
+                    part("bluetooth", "Bluetooth") { Zusatz.bluetooth(app, zip, report) }
                     part("apps", "App-Liste") { Daten.apps(app, zip, report) }
 
                     part("notizen", "Notizen") { Notizen.export(app, zip, report) }
@@ -315,9 +347,19 @@ class MainActivity : Activity() {
                         // "Android" enthält gesperrte App-Daten; die WhatsApp-Ordner haben eine eigene Kachel.
                         val skip = (whatsapp + File(base, "Android")).toSet()
                         Daten.folder(base, base, zip, report, skip, tick, count)
-                        report.add("Hinweis: SD-Karte und Ordner Android (außer WhatsApp) sind nicht enthalten.")
+                        report.add("Hinweis: Ordner Android (außer WhatsApp) ist nicht enthalten; SD-Karte nur, wenn hinzugefügt.")
                     }
-                    if ("whatsapp" in chosen || "dateien" in chosen) report.add("Dateien: ${count[0]} (${count[1] / 1_000_000} MB)")
+                    ordner.toList().forEachIndexed { i, tree ->
+                        progress("Exportiere zusätzlichen Ordner ${i + 1} … App geöffnet lassen.")
+                        try {
+                            Zusatz.baum(app, tree, zip, "Weitere_Ordner/${i + 1}", report, count, tick)
+                        } catch (e: java.io.IOException) {
+                            throw e
+                        } catch (e: Exception) {
+                            report.error("Zusätzlicher Ordner ${i + 1}: ${e.message}")
+                        }
+                    }
+                    if ("whatsapp" in chosen || "dateien" in chosen || ordner.isNotEmpty()) report.add("Dateien: ${count[0]} (${count[1] / 1_000_000} MB)")
                     zip.text("Anleitung.txt", "\uFEFF" + Anleitung.text())
                     zip.text("Pruefbericht.txt", report.toString())
                 }

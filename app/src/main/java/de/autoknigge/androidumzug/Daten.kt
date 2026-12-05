@@ -170,6 +170,7 @@ object Daten {
             vcf.delete()
         }
         report.add("Kontakt-Einträge: ${raws.size}, Telefonnummern: $phones, eigene Bezeichnungen: $labels")
+        Zusatz.kontaktKonten(c, report)
     }
 
     private fun table(c: Context, zip: Zip, report: Report, uri: Uri, file: String, title: String) {
@@ -181,6 +182,8 @@ object Daten {
     fun calendar(c: Context, zip: Zip, report: Report) {
         table(c, zip, report, CalendarContract.Calendars.CONTENT_URI, "Kalender/kalender.json", "Kalender")
         table(c, zip, report, CalendarContract.Events.CONTENT_URI, "Kalender/termine.json", "Termine")
+        table(c, zip, report, CalendarContract.Reminders.CONTENT_URI, "Kalender/erinnerungen.json", "Erinnerungen")
+        Zusatz.kalenderKonten(c, report)
     }
 
     fun calls(c: Context, zip: Zip, report: Report) =
