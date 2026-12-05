@@ -31,7 +31,17 @@ jobs:
       - name: APK und AAB bauen
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
+      - name: APK und AAB als ein Download
+        run: |
+          mkdir out
+          cp app/build/outputs/apk/release/app-release.apk out/Android-Umzug.apk
+          cp app/build/outputs/bundle/release/app-release.aab out/Android-Umzug.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-Umzug
+          path: out/
       - name: Release veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}

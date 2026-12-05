@@ -62,13 +62,20 @@ class MainActivity : Activity() {
         add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
         add(Ui.button(this, "Kontakte wiederherstellen", false) { pickRestore() })
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
-        add(Ui.text(this, "Eine Idee von autoknigge.de", 13f, Ui.GOLD, true).apply {
+        fun link(label: String, url: String) = Ui.text(this, label, 13f, Ui.GOLD, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(10))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://autoknigge.de"))) } catch (e: Exception) {}
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
-        }, 10)
+        }
+        val foot = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            addView(link("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
+            addView(link("Impressum", "https://autoknigge.de/impressum"))
+        }
+        add(foot, 10)
+        add(link("Eine Idee von autoknigge.de", "https://autoknigge.de"), 0)
 
         val scroll = ScrollView(this).apply {
             background = Ui.gradient()

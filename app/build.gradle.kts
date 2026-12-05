@@ -19,7 +19,7 @@ android {
         if (hasKey) create("fest") {
             storeFile = keystoreFile
             storePassword = System.getenv("KEYSTORE_PASSWORD")
-            keyAlias = "statussicherer"
+            keyAlias = System.getenv("KEY_ALIAS")?.ifEmpty { null } ?: "statussicherer"
             keyPassword = System.getenv("KEYSTORE_PASSWORD")
         }
     }
