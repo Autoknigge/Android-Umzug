@@ -1,0 +1,271 @@
+package de.autoknigge.androidumzug
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : Activity() {
+
+    private class Item(
+        val key: String, val title: String, val sub: String, val colors: Ui.TileColors,
+        val permissions: List<String> = emptyList(), val files: Boolean = false, var on: Boolean = true
+    )
+
+    private val items = listOf(
+        Item("whatsapp", "💬 WhatsApp + Business", "Medien und Chat-Backups", Ui.TILE_PINE, files = true),
+        Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", Ui.TILE_YELLOW, listOf(Manifest.permission.READ_CONTACTS)),
+        Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", Ui.TILE_AMBER, files = true),
+        Item("kalender", "📅 Kalender", "Termine", Ui.TILE_TEAL, listOf(Manifest.permission.READ_CALENDAR)),
+        Item("sms", "✉️ SMS", "ohne MMS", Ui.TILE_RED, listOf(Manifest.permission.READ_SMS), on = false),
+        Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE)
+    )
+
+    private var password: CharArray? = null
+    private var busy = false
+    private lateinit var status: TextView
+
+    private fun dp(v: Int) = Ui.dp(this, v)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(16))
+        }
+        fun add(v: android.view.View, top: Int = 6) =
+            box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
+
+        add(Ui.header(this, "Android Umzug", "Deine Daten in einer ZIP-Datei", Ui.TILE_MOSS), 0)
+        for (item in items) add(tile(item))
+        status = Ui.text(this, "Antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
+        add(status, 10)
+        add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
+        add(Ui.button(this, "Kontakte wiederherstellen", false) { pickRestore() })
+        add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
+        add(Ui.text(this, "Eine Idee von autoknigge.de", 13f, Ui.GOLD, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+            setOnClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://autoknigge.de"))) } catch (e: Exception) {}
+            }
+        }, 10)
+
+        val scroll = ScrollView(this).apply {
+            background = Ui.gradient()
+            addView(box)
+            setOnApplyWindowInsetsListener { v, insets ->
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                insets
+            }
+        }
+        window.decorView.setBackgroundColor(Ui.BG_TOP)
+        setContentView(scroll)
+    }
+
+    private fun tile(item: Item): LinearLayout {
+        val title = Ui.text(this, "", 17f, item.colors.title, true)
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.tile3d(this@MainActivity, item.colors.fill)
+            setPadding(dp(18), dp(10), dp(20), dp(16))
+            addView(title)
+            addView(Ui.text(this@MainActivity, item.sub, 13f, item.colors.text, false))
+        }
+        fun show() {
+            title.text = (if (item.on) "☑ " else "☐ ") + item.title
+            tile.alpha = if (item.on) 1f else 0.55f
+        }
+        show()
+        Ui.pressEffect(this, tile)
+        tile.setOnClickListener { if (!busy) { item.on = !item.on; show() } }
+        return tile
+    }
+
+    private fun message(title: String, text: String) {
+        if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
+    }
+
+    private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasFileAccess() =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    private fun startExport() {
+        if (busy) return
+        val chosen = items.filter { it.on }
+        if (chosen.isEmpty()) return message("Nichts gewählt", "Bitte mindestens eine Kachel antippen.")
+        val needFiles = chosen.any { it.files }
+        if (needFiles && Build.VERSION.SDK_INT >= 30 && !hasFileAccess()) {
+            AlertDialog.Builder(this).setTitle("Zugriff auf alle Dateien")
+                .setMessage("Bitte im nächsten Bildschirm für Android Umzug erlauben. Danach zurückkehren und erneut auf Exportieren tippen.")
+                .setPositiveButton("Weiter") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Abbrechen", null).show()
+            return
+        }
+        val wanted = chosen.flatMap { it.permissions }.toMutableList()
+        if (needFiles && Build.VERSION.SDK_INT < 30) wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val missing = wanted.filter { !granted(it) }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else askPassword()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == 2) {
+            if (granted(Manifest.permission.WRITE_CONTACTS)) openZip()
+            else message("Keine Berechtigung", "Ohne Kontakt-Zugriff ist keine Wiederherstellung möglich.")
+            return
+        }
+        val denied = items.filter { i -> i.on && (i.permissions.any { !granted(it) } || (i.files && !hasFileAccess())) }
+        if (denied.isEmpty()) askPassword()
+        else message(
+            "Berechtigung fehlt",
+            denied.joinToString("\n") { it.title } +
+                "\n\nErlaube sie in den App-Einstellungen oder wähle die Kachel ab. Bei SMS und Anrufliste ggf. in der App-Info über das Menü „Eingeschränkte Einstellungen zulassen“ wählen."
+        )
+    }
+
+    private fun passwordField() = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        hint = "Passwort"
+    }
+
+    private fun askPassword() {
+        val field = passwordField()
+        AlertDialog.Builder(this).setTitle("ZIP-Passwort (empfohlen)")
+            .setMessage("Leer lassen = ohne Schutz. Ein vergessenes Passwort lässt sich nicht wiederherstellen. Zum Öffnen am PC z. B. 7-Zip verwenden.")
+            .setView(field)
+            .setPositiveButton("Speicherort wählen") { _, _ ->
+                password = field.text.toString().takeIf { it.isNotEmpty() }?.toCharArray()
+                val name = "AndroidUmzug_" + SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.GERMANY).format(Date()) + ".zip"
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE, name), 1)
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun pickRestore() {
+        if (busy) return
+        if (!granted(Manifest.permission.WRITE_CONTACTS)) requestPermissions(arrayOf(Manifest.permission.WRITE_CONTACTS), 2)
+        else openZip()
+    }
+
+    private fun openZip() {
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || busy) return
+        if (requestCode == 1) export(uri)
+        if (requestCode == 2) {
+            val field = passwordField()
+            AlertDialog.Builder(this).setTitle("Kontakte wiederherstellen")
+                .setMessage("Die Kontakte werden zusätzlich angelegt (nur auf dem Gerät). Vorhandene werden nicht abgeglichen, es können Doppelte entstehen. Nur auf einem Handy ohne diese Kontakte verwenden.\n\nPasswort der ZIP (sonst leer):")
+                .setView(field)
+                .setPositiveButton("Wiederherstellen") { _, _ ->
+                    val pw = field.text.toString().takeIf { it.isNotEmpty() }?.toCharArray()
+                    work("Kontakte werden wiederhergestellt …") {
+                        contentResolver.openInputStream(uri)!!.use { Daten.restore(applicationContext, it, pw) }
+                    }
+                }
+                .setNegativeButton("Abbrechen", null).show()
+        }
+    }
+
+    private fun progress(text: String) = runOnUiThread { status.text = text }
+
+    private fun work(start: String, job: () -> String) {
+        busy = true
+        status.text = start
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        Thread {
+            val result = try {
+                job()
+            } catch (e: Throwable) {
+                "Abgebrochen: ${e.message ?: e.javaClass.simpleName}"
+            }
+            runOnUiThread {
+                busy = false
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                status.text = "Fertig."
+                message("Ergebnis", result)
+            }
+        }.start()
+    }
+
+    private fun export(uri: Uri) {
+        val chosen = items.filter { it.on }.map { it.key }.toSet()
+        val pw = password
+        val app = applicationContext
+        work("Export läuft. App bitte geöffnet lassen.") {
+            val report = Report()
+            try {
+                Zip(contentResolver.openOutputStream(uri, "w")!!, pw).use { zip ->
+                    fun part(key: String, title: String, job: () -> Unit) {
+                        if (key !in chosen) return
+                        progress("Exportiere $title … App geöffnet lassen.")
+                        try { job() } catch (e: java.io.IOException) { throw e } catch (e: Exception) { report.error("$title: ${e.message}") }
+                    }
+                    part("kontakte", "Kontakte") { Daten.contacts(app, zip, report) }
+                    part("kalender", "Kalender") { Daten.calendar(app, zip, report) }
+                    part("sms", "SMS") { Daten.sms(app, zip, report) }
+                    part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
+                    part("apps", "App-Liste") { Daten.apps(app, zip, report) }
+
+                    @Suppress("DEPRECATION")
+                    val base = Environment.getExternalStorageDirectory()
+                    val whatsapp = listOf("Android/media/com.whatsapp", "Android/media/com.whatsapp.w4b", "WhatsApp", "WhatsApp Business")
+                        .map { File(base, it) }
+                    val count = LongArray(2)
+                    val tick: (Int) -> Unit = { progress("$it Dateien gepackt … App geöffnet lassen.") }
+                    part("whatsapp", "WhatsApp") {
+                        val found = whatsapp.filter { it.isDirectory }
+                        if (found.isEmpty()) report.error("Kein WhatsApp-Ordner gefunden")
+                        found.forEach {
+                            report.add("Ordner: ${it.relativeTo(base).path}")
+                            Daten.folder(it, base, zip, report, emptySet(), tick, count)
+                        }
+                    }
+                    part("dateien", "Dateien") {
+                        // "Android" enthält gesperrte App-Daten; die WhatsApp-Ordner haben eine eigene Kachel.
+                        val skip = (whatsapp + File(base, "Android")).toSet()
+                        Daten.folder(base, base, zip, report, skip, tick, count)
+                        report.add("Hinweis: SD-Karte und Ordner Android (außer WhatsApp) sind nicht enthalten.")
+                    }
+                    if ("whatsapp" in chosen || "dateien" in chosen) report.add("Dateien: ${count[0]} (${count[1] / 1_000_000} MB)")
+                    zip.text("Pruefbericht.txt", report.toString())
+                }
+            } catch (e: Throwable) {
+                // Unvollständige ZIP nicht liegen lassen
+                try { DocumentsContract.deleteDocument(contentResolver, uri) } catch (x: Exception) {}
+                throw e
+            }
+            report.toString().lines().take(30).joinToString("\n") + "\n\nVollständig in Pruefbericht.txt (in der ZIP)."
+        }
+    }
+}

@@ -1,0 +1,42 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "de.autoknigge.androidumzug"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "de.autoknigge.androidumzug"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "1.0"
+    }
+    val keystoreFile = System.getenv("KEYSTORE_FILE")?.let { file(it) }
+    val hasKey = keystoreFile != null && keystoreFile.exists()
+    signingConfigs {
+        if (hasKey) create("fest") {
+            storeFile = keystoreFile
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "statussicherer"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName(if (hasKey) "fest" else "debug")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    // ZIP mit AES-Passwort
+    implementation("net.lingala.zip4j:zip4j:2.11.5")
+}
