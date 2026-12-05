@@ -30,15 +30,18 @@ class MainActivity : Activity() {
         val permissions: List<String> = emptyList(), val files: Boolean = false, var on: Boolean = true
     )
 
-    private val items = listOf(
+    private val pro by lazy { resources.getBoolean(R.bool.pro) }
+
+    private val items by lazy { listOfNotNull(
         Item("whatsapp", "💬 WhatsApp + Business", "Medien und Chat-Backups", Ui.TILE_PINE, files = true),
         Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", Ui.TILE_YELLOW, listOf(Manifest.permission.READ_CONTACTS)),
         Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", Ui.TILE_AMBER, files = true),
         Item("kalender", "📅 Kalender", "Termine", Ui.TILE_TEAL, listOf(Manifest.permission.READ_CALENDAR)),
-        Item("sms", "✉️ SMS", "ohne MMS", Ui.TILE_RED, listOf(Manifest.permission.READ_SMS), on = false),
-        Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
-        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE)
-    )
+        if (!pro) null else Item("sms", "✉️ SMS", "ohne MMS", Ui.TILE_RED, listOf(Manifest.permission.READ_SMS), on = false),
+        if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE),
+        if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen", Ui.TILE_MOSS)
+    ) }
 
     private var password: CharArray? = null
     private var busy = false
@@ -55,8 +58,11 @@ class MainActivity : Activity() {
         fun add(v: android.view.View, top: Int = 6) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(Ui.header(this, "Android Umzug", "Deine Daten in einer ZIP-Datei", Ui.TILE_MOSS), 0)
+        add(Ui.header(this, getString(R.string.app_name), "Deine Daten in einer ZIP-Datei", Ui.TILE_MOSS), 0)
         for (item in items) add(tile(item))
+        if (pro) add(Ui.button(this, "Notizen eintragen", false) {
+            startActivity(Intent(this, NotesActivity::class.java))
+        }, 10)
         status = Ui.text(this, "Antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
         add(status, 10)
         add(Ui.button(this, "ZIP exportieren", true) { startExport() }, 8)
@@ -149,7 +155,7 @@ class MainActivity : Activity() {
         else message(
             "Berechtigung fehlt",
             denied.joinToString("\n") { it.title } +
-                "\n\nErlaube sie in den App-Einstellungen oder wähle die Kachel ab. Bei SMS und Anrufliste ggf. in der App-Info über das Menü „Eingeschränkte Einstellungen zulassen“ wählen."
+                "\n\nErlaube sie in den App-Einstellungen oder wähle die Kachel ab. Bei gesperrten Berechtigungen ggf. in der App-Info über das Menü „Eingeschränkte Einstellungen zulassen“ wählen."
         )
     }
 
@@ -243,6 +249,8 @@ class MainActivity : Activity() {
                     part("sms", "SMS") { Daten.sms(app, zip, report) }
                     part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
                     part("apps", "App-Liste") { Daten.apps(app, zip, report) }
+
+                    part("notizen", "Notizen") { Notizen.export(app, zip, report) }
 
                     @Suppress("DEPRECATION")
                     val base = Environment.getExternalStorageDirectory()

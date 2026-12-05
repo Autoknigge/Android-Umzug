@@ -32,13 +32,14 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: gradle assembleRelease bundleRelease --no-daemon --stacktrace
+        run: gradle assemblePlayRelease bundlePlayRelease assembleProRelease --no-daemon --stacktrace
       - name: APK und AAB als ein Download
         run: |
           mkdir out
-          cp app/build/outputs/apk/release/app-release.apk out/Android-Umzug.apk
-          cp app/build/outputs/bundle/release/app-release.aab out/Android-Umzug.aab
-      - uses: actions/upload-artifact@v4
+          cp app/build/outputs/apk/play/release/app-play-release.apk out/Android-Umzug.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab out/Android-Umzug.aab
+          cp app/build/outputs/apk/pro/release/app-pro-release.apk out/Android-Umzug-Pro.apk
+      - uses: actions/upload-artifact@v6
         with:
           name: Android-Umzug
           path: out/
@@ -46,7 +47,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Android-Umzug.apk
-          cp app/build/outputs/bundle/release/app-release.aab Android-Umzug.aab
           gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell Android-Umzug.apk Android-Umzug.aab --title "Android Umzug 1.0" --notes "APK zum Installieren, AAB für Google Play" --target "${{ github.sha }}"
+          gh release create aktuell out/Android-Umzug.apk out/Android-Umzug.aab out/Android-Umzug-Pro.apk --title "Android Umzug 1.0" --notes "APK zum Installieren, AAB für Google Play" --target "${{ github.sha }}"

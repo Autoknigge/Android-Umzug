@@ -13,6 +13,21 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
     }
+    // "play": zum Veröffentlichen. "pro": mit SMS, Anrufliste und eigenen Notizen.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("play") {
+            dimension = "edition"
+            resValue("string", "app_name", "Android Umzug")
+            resValue("bool", "pro", "false")
+        }
+        create("pro") {
+            dimension = "edition"
+            applicationIdSuffix = ".pro"
+            resValue("string", "app_name", "Android Umzug Pro")
+            resValue("bool", "pro", "true")
+        }
+    }
     val keystoreFile = System.getenv("KEYSTORE_FILE")?.let { file(it) }
     val hasKey = keystoreFile != null && keystoreFile.exists()
     signingConfigs {
