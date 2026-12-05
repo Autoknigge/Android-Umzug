@@ -37,7 +37,6 @@ class MainActivity : Activity() {
         Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", Ui.TILE_YELLOW, listOf(Manifest.permission.READ_CONTACTS)),
         Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", Ui.TILE_AMBER, files = true),
         Item("kalender", "📅 Kalender", "Termine", Ui.TILE_TEAL, listOf(Manifest.permission.READ_CALENDAR)),
-        if (!pro) null else Item("sms", "✉️ SMS", "ohne MMS", Ui.TILE_RED, listOf(Manifest.permission.READ_SMS), on = false),
         if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", Ui.TILE_BROWN, listOf(Manifest.permission.READ_CALL_LOG), on = false),
         Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten", Ui.TILE_OLIVE),
         if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen", Ui.TILE_MOSS)
@@ -246,7 +245,6 @@ class MainActivity : Activity() {
                     }
                     part("kontakte", "Kontakte") { Daten.contacts(app, zip, report) }
                     part("kalender", "Kalender") { Daten.calendar(app, zip, report) }
-                    part("sms", "SMS") { Daten.sms(app, zip, report) }
                     part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
                     part("apps", "App-Liste") { Daten.apps(app, zip, report) }
 

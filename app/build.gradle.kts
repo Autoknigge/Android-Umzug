@@ -13,7 +13,7 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
     }
-    // "play": zum Veröffentlichen. "pro": mit SMS, Anrufliste und eigenen Notizen.
+    // "play": zum Veröffentlichen. "pro": mit Anrufliste und eigenen Notizen.
     flavorDimensions += "edition"
     productFlavors {
         create("play") {

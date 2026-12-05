@@ -246,9 +246,6 @@ object Daten {
         table(c, zip, report, CalendarContract.Events.CONTENT_URI, "Kalender/termine.json", "Termine")
     }
 
-    fun sms(c: Context, zip: Zip, report: Report) =
-        table(c, zip, report, Uri.parse("content://sms"), "SMS/sms.json", "SMS (ohne MMS)")
-
     fun calls(c: Context, zip: Zip, report: Report) =
         table(c, zip, report, CallLog.Calls.CONTENT_URI, "Anrufe/anrufliste.json", "Anrufe")
 
