@@ -286,7 +286,7 @@ class AufraeumActivity : Activity() {
                         .setView(v).setPositiveButton("OK", null).show()
                 }
             })
-        root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this, 6) })
+        root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this@AufraeumActivity, 6) })
     }
 
     @Deprecated("Deprecated in Java")
