@@ -58,6 +58,7 @@ object Aufraeumen {
         val bekannt = cacheLaden(c)
         val kandidaten = alle.groupBy { it.length() }.values.filter { it.size > 1 }
         val gesamt = kandidaten.sumOf { it.size }
+        val t0 = System.currentTimeMillis()
         var n = 0
         val anzahl = HashMap<String, Int>()
         val mit = HashMap<String, HashMap<String, Int>>()
@@ -67,7 +68,7 @@ object Aufraeumen {
             for (f in same) {
                 if (abbruch()) return null
                 summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
-                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen …")
+                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
             }
             for (g in nachHash.values.filter { it.size > 1 }) {
                 val ordner = g.map { ordnerVon(it) }
@@ -82,6 +83,13 @@ object Aufraeumen {
             }
         }
         return anzahl.mapValues { Info(it.value, mit[it.key].orEmpty()) }.toSortedMap()
+    }
+
+    private fun rest(start: Long, n: Int, gesamt: Int): String {
+        val ms = System.currentTimeMillis() - start
+        if (n < 30 || ms < 5000) return ""
+        val min = ((gesamt - n) * (ms.toDouble() / n) / 60000).toInt() + 1
+        return " · noch ca. $min Min."
     }
 
     private fun hash(f: File): String {
@@ -106,6 +114,7 @@ object Aufraeumen {
         }
         val kandidaten = dateien.groupBy { it.length() }.values.filter { it.size > 1 }
         val gesamt = kandidaten.sumOf { it.size }
+        val t0 = System.currentTimeMillis()
         var n = 0
         val groups = ArrayList<Gruppe>()
         for (same in kandidaten) {
@@ -114,7 +123,7 @@ object Aufraeumen {
                 if (abbruch()) return null
                 val h = summe(c, f, bekannt)
                 if (h != null) nachHash.getOrPut(h) { ArrayList() }.add(f)
-                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen …")
+                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
             }
             for (g in nachHash.values.filter { it.size > 1 }) {
                 fun platz(f: File) = rang.indexOf(relativ(f.parentFile!!).ifEmpty { "." })

@@ -93,7 +93,7 @@ class AufraeumActivity : Activity() {
         when (ansicht) {
             "laeuft" -> {
                 status = Ui.text(this, AufraeumService.status, 15f, Ui.GOLD, true).also { add(it, 14) }
-                text("Du kannst die App wechseln.")
+                text("Die Arbeit läuft im Hintergrund. Du kannst die App verlassen und in der Zwischenzeit etwas anderes tun. Eine Zeitangabe erscheint nach einigen Sekunden und ist nur eine Schätzung. Wenn alles fertig ist, öffnest du die App wieder (Benachrichtigung antippen).")
                 button("Abbrechen (Suche später fortsetzen)") { AufraeumService.abbruch = true }
             }
             "uebersicht" -> uebersicht()
@@ -214,8 +214,10 @@ class AufraeumActivity : Activity() {
         val proSeite = 30
         val seiten = maxOf(1, (alle.size + proSeite - 1) / proSeite)
         seite = seite.coerceIn(0, seiten - 1)
-        text("Rot mit ✕ = wird aussortiert. Antippen schaltet um. Seite ${seite + 1} von $seiten", 12)
+        text("Rot mit ✕ = wird aussortiert. Antippen schaltet um, langer Druck zeigt die Kopie, die bleibt. Seite ${seite + 1} von $seiten", 12)
         button("Fertig", true) { ansicht = "uebersicht"; show() }
+        val bleibt = HashMap<File, File>()
+        for (g in AufraeumService.gruppen.orEmpty()) (g.weg + g.intern).forEach { bleibt[it] = g.behalten }
         for (reihe in alle.drop(seite * proSeite).take(proSeite).chunked(3)) {
             val row = LinearLayout(this)
             for (f in reihe) {
@@ -224,6 +226,17 @@ class AufraeumActivity : Activity() {
                 val name = Ui.text(this, f.name, 11f, Ui.INK, false).apply { maxLines = 2 }
                 cell.addView(image, LinearLayout.LayoutParams(Ui.MATCH, dp(100)))
                 cell.addView(name)
+                val kept = bleibt[f]
+                if (kept != null) {
+                    cell.addView(Ui.text(this, "Bleibt: " + kept.relativeTo(Dateien.basis()).path, 10f, Ui.GOLD, false).apply { maxLines = 3 })
+                    cell.setOnLongClickListener {
+                        val v = ImageView(this).apply { adjustViewBounds = true }
+                        loader.execute { val b = vorschau(kept); runOnUiThread { v.setImageBitmap(b) } }
+                        AlertDialog.Builder(this).setTitle("Bleibt hier").setMessage(kept.relativeTo(Dateien.basis()).path)
+                            .setView(v).setPositiveButton("OK", null).show()
+                        true
+                    }
+                }
                 fun mark() {
                     val an = f !in ausnahmen
                     cell.setBackgroundColor(if (an) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.TRANSPARENT)
