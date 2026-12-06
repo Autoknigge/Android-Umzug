@@ -28,6 +28,7 @@ class AufraeumActivity : Activity() {
     private var seite = 0
     private val handler = Handler(Looper.getMainLooper())
     private var imGrid = false
+    private var rangModus = false
     private var letzterRang: List<String> = emptyList()
 
     private val poll = object : Runnable {
@@ -40,7 +41,7 @@ class AufraeumActivity : Activity() {
                 AufraeumService.meldung = null
                 if (!text.isNullOrEmpty()) AlertDialog.Builder(this@AufraeumActivity)
                     .setMessage(text).setPositiveButton("OK", null).show()
-                ansicht = if (AufraeumService.gruppen != null) "uebersicht" else if (stufe == 0) "start" else "ordner"
+                ansicht = if (AufraeumService.gruppen != null) "uebersicht" else if (AufraeumService.detail != null) "ordnerAnsicht" else if (stufe == 0) "start" else "ordner"
                 show()
             }
         }
@@ -83,6 +84,7 @@ class AufraeumActivity : Activity() {
 
     private fun show() {
         if (ansicht == "bilder") return bilder()
+        if (ansicht == "ordnerAnsicht") return ordnerAnsicht()
         if (imGrid) {
             setContentView(scroll)
             imGrid = false
@@ -168,7 +170,15 @@ class AufraeumActivity : Activity() {
                     scroll.post { scroll.scrollTo(0, y) }
                 }
             }
+        } else if (!rangModus) {
+            text("Ordner antippen: Du siehst alle Doppelten darin und entscheidest dort, ob sie hier bleiben oder aussortiert werden.", 8)
+            for ((n, info) in gefiltert) {
+                button(name(n) + "  (${info.woanders} Dateien auch in anderen Ordnern)" +
+                    info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, false) { openFolder(n) }
+            }
+            button("Mehrere Ordner in Rangfolge …", false, 14) { rangModus = true; show() }
         } else {
+            button("Zurück zur Einzel-Ansicht", false, 8) { rangModus = false; rang.clear(); show() }
             text("Ordner antippen: Er ist Platz 1 (Bilder bleiben dort), seine Partner (↔) werden automatisch als Platz 2 usw. mitgewählt. Nicht gewünschte Partner wieder antippen, Reihenfolge mit ▲ ▼ ändern.", 8)
             button("Vergleichen", true, 12) {
                 val gewaehlt = ArrayList(rang)
@@ -204,7 +214,7 @@ class AufraeumActivity : Activity() {
                     platz > 0 -> "Danach (${platz + 1}):  "
                     else -> ""
                 }
-                button(kopf + name(n) + "  (${info.mit.values.sum()} auch woanders)" +
+                button(kopf + name(n) + "  (${info.woanders} auch woanders)" +
                     info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, platz >= 0) {
                     val y = scroll.scrollY
                     if (!rang.remove(n)) {
@@ -223,6 +233,58 @@ class AufraeumActivity : Activity() {
         }
         button("Ordnerliste neu suchen", false, 14) { AufraeumService.ordnerInfo = null; show() }
         button("Zurück") { stufe = 0; ansicht = "start"; show() }
+    }
+
+    private fun openFolder(n: String) {
+        AufraeumService.detail = null
+        starte { c, progress ->
+            val d = Aufraeumen.detail(c, n, { AufraeumService.abbruch }, progress)
+            AufraeumService.detail = d
+            if (d == null) "Abgebrochen. Bereits Geprüftes ist gemerkt." else ""
+        }
+    }
+
+    private fun ordnerAnsicht() {
+        val d = AufraeumService.detail
+        if (d == null) {
+            ansicht = "ordner"
+            return show()
+        }
+        imGrid = true
+        fun name(n: String) = if (n == ".") "(Hauptverzeichnis)" else n
+        val root = Raster.root(this)
+        root.addView(Ui.text(this, name(d.ordner), 16f, Ui.GOLD, true))
+        root.addView(Ui.text(this, "${d.treffer.size} Dateien mit Kopien. Unten steht, wo die Kopien liegen.", 12f, Ui.INK, false))
+        fun waehlen(liste: List<Aufraeumen.Gruppe>, bevorzugtOrdner: String) {
+            if (liste.isEmpty()) {
+                AlertDialog.Builder(this).setMessage("Hier gibt es nichts zu tun.").setPositiveButton("OK", null).show()
+                return
+            }
+            ausnahmen.clear()
+            intern = false
+            letzterRang = emptyList()
+            bevorzugt = bevorzugtOrdner
+            AufraeumService.detail = null
+            AufraeumService.gruppen = liste
+            ansicht = "uebersicht"
+            show()
+        }
+        val a = Aufraeumen.behaltenHier(d)
+        val b = Aufraeumen.aussortierenHier(d)
+        root.addView(Raster.knopf(this, "Hier behalten · ${a.sumOf { it.weg.size }} Kopien woanders aussortieren", true) { waehlen(a, d.ordner) })
+        root.addView(Raster.knopf(this, "Aus diesem Ordner aussortieren · ${b.sumOf { it.weg.size }} Dateien", false) { waehlen(b, "") })
+        root.addView(Raster.knopf(this, "Zurück zur Ordnerliste", false) { AufraeumService.detail = null; ansicht = "ordner"; show() })
+        val map = d.treffer.associateBy { it.datei }
+        val raster = Raster(this, d.treffer.map { it.datei }, { false }, Color.TRANSPARENT, { it.name },
+            { f ->
+                val t = map[f]
+                val teile = ArrayList<String>()
+                if (t != null && t.woanders.isNotEmpty())
+                    teile.add("auch in: " + t.woanders.map { it.parentFile!!.relativeTo(Dateien.basis()).path.ifEmpty { "(Hauptverzeichnis)" } }.distinct().joinToString(", "))
+                if (t != null && t.selben.isNotEmpty()) teile.add("${t.selben.size} Kopie(n) im selben Ordner")
+                teile.joinToString("\n")
+            }, { }, null)
+        root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this@AufraeumActivity, 6) })
     }
 
     private fun schiebe(i: Int, d: Int) {
@@ -331,6 +393,7 @@ class AufraeumActivity : Activity() {
     override fun onBackPressed() {
         when (ansicht) {
             "bilder" -> { ansicht = "uebersicht"; show() }
+            "ordnerAnsicht" -> { AufraeumService.detail = null; ansicht = "ordner"; show() }
             "uebersicht" -> { AufraeumService.gruppen = null; ansicht = if (stufe == 0) "start" else "ordner"; show() }
             "ordner" -> { stufe = 0; ansicht = "start"; show() }
             else -> @Suppress("DEPRECATION") super.onBackPressed()

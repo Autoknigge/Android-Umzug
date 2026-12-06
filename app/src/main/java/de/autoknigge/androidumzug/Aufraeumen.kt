@@ -18,7 +18,7 @@ object Aufraeumen {
     private fun istMedium(f: File) = f.isFile && f.length() > 0 && f.extension.lowercase() in medien
 
     /** intern: überzählige Kopien im Ordner selbst; mit: Dateien, die auch in anderen Ordnern liegen (je Partnerordner). */
-    class Info(val intern: Int, val mit: Map<String, Int>)
+    class Info(val intern: Int, val woanders: Int, val mit: Map<String, Int>)
 
     private fun cacheLaden(c: Context): HashMap<String, String> {
         val bekannt = HashMap<String, String>()
@@ -62,6 +62,7 @@ object Aufraeumen {
         val t0 = System.currentTimeMillis()
         var n = 0
         val intern = HashMap<String, Int>()
+        val woanders = HashMap<String, Int>()
         val mit = HashMap<String, HashMap<String, Int>>()
         fun ordnerVon(f: File) = relativ(f.parentFile!!).ifEmpty { "." }
         for (same in kandidaten) {
@@ -74,6 +75,7 @@ object Aufraeumen {
             for (g in nachHash.values.filter { it.size > 1 }) {
                 val proOrdner = g.groupBy { ordnerVon(it) }
                 for ((o, files) in proOrdner) {
+                    if (proOrdner.size > 1) woanders[o] = (woanders[o] ?: 0) + files.size
                     if (files.size > 1) intern[o] = (intern[o] ?: 0) + files.size - 1
                     for (p in proOrdner.keys.filter { it != o }) {
                         val m = mit.getOrPut(o) { HashMap() }
@@ -82,7 +84,7 @@ object Aufraeumen {
                 }
             }
         }
-        return (intern.keys + mit.keys).associateWith { Info(intern[it] ?: 0, mit[it].orEmpty()) }.toSortedMap()
+        return (intern.keys + mit.keys).associateWith { Info(intern[it] ?: 0, woanders[it] ?: 0, mit[it].orEmpty()) }.toSortedMap()
     }
 
     private fun rest(start: Long, n: Int, gesamt: Int): String {
@@ -134,6 +136,65 @@ object Aufraeumen {
             }
         }
         return groups
+    }
+
+    private fun ordnerVon(f: File) = relativ(f.parentFile!!).ifEmpty { "." }
+
+    /** woanders: Kopien in anderen Ordnern; selben: weitere Kopien im selben Ordner. */
+    class Treffer(val datei: File, val woanders: List<File>, val selben: List<File>)
+    class Detail(val ordner: String, val treffer: List<Treffer>, val gruppen: List<List<File>>)
+
+    /** Alle Doppelten eines Ordners samt Fundort der Kopien. */
+    fun detail(c: Context, ordner: String, abbruch: () -> Boolean, progress: (String) -> Unit): Detail? {
+        val base = Dateien.basis()
+        val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
+        val alle = ArrayList<File>()
+        fun walk(dir: File) {
+            for (f in dir.listFiles() ?: return) {
+                if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
+                if (f.isDirectory) walk(f) else if (istMedium(f)) alle.add(f)
+            }
+        }
+        progress("Ordner werden durchsucht …")
+        walk(base)
+        val groessen = alle.filter { ordnerVon(it) == ordner }.map { it.length() }.toSet()
+        val bekannt = cacheLaden(c)
+        val kandidaten = alle.filter { it.length() in groessen }.groupBy { it.length() }.values.filter { it.size > 1 }
+        val gesamt = kandidaten.sumOf { it.size }
+        val t0 = System.currentTimeMillis()
+        var n = 0
+        val gruppen = ArrayList<List<File>>()
+        for (same in kandidaten) {
+            val nachHash = HashMap<String, MutableList<File>>()
+            for (f in same) {
+                if (abbruch()) return null
+                summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
+                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
+            }
+            nachHash.values.filter { g -> g.size > 1 && g.any { ordnerVon(it) == ordner } }.forEach { gruppen.add(it) }
+        }
+        val treffer = gruppen.flatMap { g ->
+            g.filter { ordnerVon(it) == ordner }.map { f ->
+                Treffer(f, g.filter { ordnerVon(it) != ordner }, g.filter { it != f && ordnerVon(it) == ordner })
+            }
+        }.sortedBy { it.datei.name }
+        return Detail(ordner, treffer, gruppen)
+    }
+
+    private fun aelteste(l: List<File>) = l.sortedWith(compareBy({ it.lastModified() }, { it.name.length }, { it.name }))
+
+    /** Dateien in diesem Ordner bleiben, Kopien in anderen Ordnern werden aussortiert. */
+    fun behaltenHier(d: Detail): List<Gruppe> = d.gruppen.mapNotNull { g ->
+        val hier = aelteste(g.filter { ordnerVon(it) == d.ordner })
+        val ander = g.filter { ordnerVon(it) != d.ordner }
+        if (hier.isEmpty() || ander.isEmpty()) null else Gruppe(hier[0], ander, hier.drop(1))
+    }
+
+    /** Dateien aus diesem Ordner werden aussortiert, je eine Kopie in einem anderen Ordner bleibt. */
+    fun aussortierenHier(d: Detail): List<Gruppe> = d.gruppen.mapNotNull { g ->
+        val hier = g.filter { ordnerVon(it) == d.ordner }
+        val ander = aelteste(g.filter { ordnerVon(it) != d.ordner })
+        if (hier.isEmpty() || ander.isEmpty()) null else Gruppe(ander[0], hier, emptyList())
     }
 
     /** Gleiche Gruppen mit neuer Rangfolge, ohne erneute Prüfung. */

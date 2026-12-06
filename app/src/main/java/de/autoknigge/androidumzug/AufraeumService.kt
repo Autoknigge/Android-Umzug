@@ -21,6 +21,7 @@ class AufraeumService : Service() {
         @Volatile var status = ""
         @Volatile var meldung: String? = null
         @Volatile var ordnerInfo: Map<String, Aufraeumen.Info>? = null
+        @Volatile var detail: Aufraeumen.Detail? = null
         @Volatile var gruppen: List<Aufraeumen.Gruppe>? = null
 
         fun start(c: Context, work: (Context, (String) -> Unit) -> String) {
