@@ -2,10 +2,7 @@ package de.autoknigge.androidumzug
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
-import java.util.concurrent.Executors
 
 class AufraeumActivity : Activity() {
     private lateinit var box: LinearLayout
@@ -31,7 +27,7 @@ class AufraeumActivity : Activity() {
     private var ansicht = "start" // start, ordner, laeuft, uebersicht, bilder
     private var seite = 0
     private val handler = Handler(Looper.getMainLooper())
-    private val loader = Executors.newSingleThreadExecutor()
+    private var imGrid = false
 
     private val poll = object : Runnable {
         override fun run() {
@@ -77,11 +73,6 @@ class AufraeumActivity : Activity() {
         handler.removeCallbacks(poll)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        loader.shutdownNow()
-    }
-
     private fun starte(work: (android.content.Context, (String) -> Unit) -> String) {
         AufraeumService.start(this, work)
         ansicht = "laeuft"
@@ -90,6 +81,11 @@ class AufraeumActivity : Activity() {
     }
 
     private fun show() {
+        if (ansicht == "bilder") return bilder()
+        if (imGrid) {
+            setContentView(scroll)
+            imGrid = false
+        }
         box.removeAllViews()
         scroll.scrollTo(0, 0)
         status = null
@@ -101,7 +97,6 @@ class AufraeumActivity : Activity() {
                 button("Abbrechen (Suche später fortsetzen)") { AufraeumService.abbruch = true }
             }
             "uebersicht" -> uebersicht()
-            "bilder" -> bilder()
             "ordner" -> ordnerListe()
             else -> start()
         }
@@ -218,6 +213,26 @@ class AufraeumActivity : Activity() {
     private fun betroffen(): List<File> =
         AufraeumService.gruppen.orEmpty().flatMap { it.weg + if (intern) it.intern else emptyList() }
 
+    private fun verschiebenFragen() {
+        val dateien = betroffen().filter { it !in ausnahmen }
+        if (dateien.isEmpty()) return
+        AlertDialog.Builder(this).setMessage("${dateien.size} Dateien verschieben? Je Gruppe bleibt eine Kopie am Platz.")
+            .setPositiveButton("Verschieben") { _, _ ->
+                val groups = AufraeumService.gruppen.orEmpty()
+                val mit = intern
+                val ohne = HashSet(ausnahmen)
+                AufraeumService.gruppen = null
+                starte { c, progress ->
+                    val text = Aufraeumen.verschieben(c, groups, mit, ohne, progress)
+                    // Ordnerliste neu aufbauen (geprüfte Dateien sind gemerkt, das geht schnell)
+                    progress("Ordnerliste wird aktualisiert …")
+                    AufraeumService.ordnerInfo = Aufraeumen.ordner(c, { false }, progress)
+                    text
+                }
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun uebersicht() {
         val dateien = betroffen().filter { it !in ausnahmen }
         val bytes = dateien.sumOf { it.length() }
@@ -234,99 +249,51 @@ class AufraeumActivity : Activity() {
             setOnCheckedChangeListener { _, v -> intern = v; show() }
         }, 12)
         button("Bilder ansehen / Auswahl ändern", false, 14) { seite = 0; ansicht = "bilder"; show() }
-        button("Nach „${Aufraeumen.ZIEL}“ verschieben", true) {
-            if (dateien.isEmpty()) return@button
-            AlertDialog.Builder(this).setMessage("${dateien.size} Dateien verschieben? Je Gruppe bleibt eine Kopie am Platz.")
-                .setPositiveButton("Verschieben") { _, _ ->
-                    val groups = AufraeumService.gruppen.orEmpty()
-                    val mit = intern
-                    val ohne = HashSet(ausnahmen)
-                    AufraeumService.gruppen = null
-                    AufraeumService.ordnerInfo = null
-                    stufe = 0
-                    starte { c, progress -> Aufraeumen.verschieben(c, groups, mit, ohne, progress) }
-                }
-                .setNegativeButton("Abbrechen", null).show()
-        }
+        button("Nach „${Aufraeumen.ZIEL}“ verschieben", true) { verschiebenFragen() }
         button("Abbrechen, andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
     }
 
-    private fun vorschau(f: File): Bitmap? = try {
-        if (f.extension.lowercase() in Dateien.bilder) {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.path, bounds)
-            var sample = 1
-            while (bounds.outWidth / sample > 300 || bounds.outHeight / sample > 300) sample *= 2
-            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
-        } else {
-            val r = MediaMetadataRetriever()
-            try {
-                r.setDataSource(f.path)
-                r.frameAtTime?.let { Bitmap.createScaledBitmap(it, 300, 300 * it.height / it.width, true) }
-            } finally {
-                r.release()
-            }
-        }
-    } catch (e: Throwable) {
-        null
-    }
-
     private fun bilder() {
+        imGrid = true
         val alle = betroffen()
-        val proSeite = 30
-        val seiten = maxOf(1, (alle.size + proSeite - 1) / proSeite)
-        seite = seite.coerceIn(0, seiten - 1)
-        text("Rot mit ✕ = wird aussortiert. Antippen schaltet um, langer Druck zeigt die Kopie, die bleibt. Seite ${seite + 1} von $seiten", 12)
-        button("Zurück zur Übersicht", true) { ansicht = "uebersicht"; show() }
         val bleibt = HashMap<File, File>()
         for (g in AufraeumService.gruppen.orEmpty()) (g.weg + g.intern).forEach { bleibt[it] = g.behalten }
-        for (reihe in alle.drop(seite * proSeite).take(proSeite).chunked(3)) {
-            val row = LinearLayout(this)
-            for (f in reihe) {
-                val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                val name = Ui.text(this, f.name, 11f, Ui.INK, false).apply { maxLines = 2 }
-                cell.addView(image, LinearLayout.LayoutParams(Ui.MATCH, dp(100)))
-                cell.addView(name)
+        val root = Raster.root(this)
+        val info = Ui.text(this, "", 15f, Ui.GOLD, true)
+        fun aktual() {
+            val an = alle.filter { it !in ausnahmen }
+            info.text = "${an.size} von ${alle.size} markiert (${Dateien.gb(an.sumOf { it.length() })})"
+        }
+        aktual()
+        root.addView(info)
+        root.addView(Ui.text(this, "Rot mit ✕ = wird aussortiert. Antippen schaltet um, langer Druck zeigt die Kopie, die bleibt.", 11f, Ui.INK, false))
+        root.addView(Raster.zeile(this,
+            Raster.knopf(this, "Jetzt aussortieren", true) { verschiebenFragen() },
+            Raster.knopf(this, "Zurück zur Übersicht", false) { ansicht = "uebersicht"; show() }))
+        root.addView(Raster.zeile(this,
+            Raster.knopf(this, "Alle markieren", false) { ausnahmen.clear(); aktual(); show() },
+            Raster.knopf(this, "Keine markieren", false) { ausnahmen.addAll(alle); aktual(); show() }))
+        val raster = Raster(this, alle, { it !in ausnahmen }, Color.parseColor("#C62828"),
+            { (if (it !in ausnahmen) "✕ " else "") + it.name },
+            { f -> bleibt[f]?.let { "Bleibt: " + it.relativeTo(Dateien.basis()).path } },
+            { f -> if (!ausnahmen.remove(f)) ausnahmen.add(f); aktual() },
+            { f ->
                 val kept = bleibt[f]
                 if (kept != null) {
-                    cell.addView(Ui.text(this, "Bleibt: " + kept.relativeTo(Dateien.basis()).path, 10f, Ui.GOLD, false).apply { maxLines = 3 })
-                    cell.setOnLongClickListener {
-                        val v = ImageView(this).apply { adjustViewBounds = true }
-                        loader.execute { val b = vorschau(kept); runOnUiThread { v.setImageBitmap(b) } }
-                        AlertDialog.Builder(this).setTitle("Bleibt hier").setMessage(kept.relativeTo(Dateien.basis()).path)
-                            .setView(v).setPositiveButton("OK", null).show()
-                        true
-                    }
+                    val v = ImageView(this).apply { adjustViewBounds = true }
+                    Raster.pool.execute { val b = Raster.vorschau(kept); runOnUiThread { v.setImageBitmap(b) } }
+                    AlertDialog.Builder(this).setTitle("Bleibt hier").setMessage(kept.relativeTo(Dateien.basis()).path)
+                        .setView(v).setPositiveButton("OK", null).show()
                 }
-                fun mark() {
-                    val an = f !in ausnahmen
-                    cell.setBackgroundColor(if (an) Color.parseColor("#C62828") else Color.TRANSPARENT)
-                    cell.setPadding(dp(3), dp(3), dp(3), dp(3))
-                    name.text = (if (an) "✕ " else "") + f.name
-                }
-                mark()
-                cell.setOnClickListener { if (!ausnahmen.remove(f)) ausnahmen.add(f); mark() }
-                row.addView(cell, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(4) })
-                loader.execute {
-                    val bitmap = vorschau(f)
-                    runOnUiThread { image.setImageBitmap(bitmap) }
-                }
-            }
-            repeat(3 - reihe.size) { row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
-            add(row)
-        }
-        if (seite < seiten - 1) button("Nächste Seite", true, 14) { seite++; show() }
-        if (seite > 0) button("Vorige Seite") { seite--; show() }
-        button("Alle markieren") { ausnahmen.clear(); show() }
-        button("Keine markieren") { ausnahmen.addAll(alle); show() }
-        button("Zurück zur Übersicht") { ansicht = "uebersicht"; show() }
+            })
+        root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this, 6) })
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when (ansicht) {
             "bilder" -> { ansicht = "uebersicht"; show() }
+            "uebersicht" -> { AufraeumService.gruppen = null; ansicht = if (stufe == 0) "start" else "ordner"; show() }
             "ordner" -> { stufe = 0; ansicht = "start"; show() }
             else -> @Suppress("DEPRECATION") super.onBackPressed()
         }

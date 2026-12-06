@@ -90,7 +90,11 @@ class MainActivity : Activity() {
         fun add(v: android.view.View, top: Int = 6) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(Ui.header(this, getString(R.string.app_name), "Deine Daten in einer ZIP-Datei", Ui.KOPF), 0)
+        add(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.kopf)
+            adjustViewBounds = true
+            contentDescription = getString(R.string.app_name)
+        }, 0)
         farbIndex = 0
         add(link("🧭 So ziehst du um", "Anleitung für das neue Handy", GuideActivity::class.java))
         add(link("✅ Checkliste", "Banking, ELSTER, 2FA und mehr", ChecklistActivity::class.java))
