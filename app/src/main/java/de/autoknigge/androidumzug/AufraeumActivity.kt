@@ -51,8 +51,15 @@ class AufraeumActivity : Activity() {
     private fun add(v: View, top: Int = 8) =
         box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
     private fun text(s: String, top: Int = 8) = add(Ui.text(this, s, 14f, Ui.INK, false), top)
-    private fun button(s: String, primary: Boolean = false, top: Int = 8, action: () -> Unit) =
-        add(Ui.button(this, s, primary, action), top)
+    /** rot: gewählte Einträge deutlich rot. */
+    private fun button(s: String, primary: Boolean = false, top: Int = 8, rot: Boolean = false, action: () -> Unit) {
+        val b = Ui.button(this, s, primary, action)
+        if (rot) {
+            b.setBackgroundColor(Color.parseColor("#C62828"))
+            b.setTextColor(Color.WHITE)
+        }
+        add(b, top)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -163,7 +170,7 @@ class AufraeumActivity : Activity() {
             button("Alle auswählen") { sel1.addAll(gefiltert.keys); show() }
             button("Keine auswählen") { sel1.clear(); show() }
             for ((n, info) in gefiltert) {
-                button((if (n in sel1) "☑ " else "☐ ") + name(n) + "  (${info.intern} zum Aussortieren)", n in sel1) {
+                button((if (n in sel1) "☑ " else "☐ ") + name(n) + "  (${info.intern} zum Aussortieren)", false, 8, n in sel1) {
                     val y = scroll.scrollY
                     if (!sel1.remove(n)) sel1.add(n)
                     show()
@@ -215,7 +222,7 @@ class AufraeumActivity : Activity() {
                     else -> ""
                 }
                 button(kopf + name(n) + "  (${info.woanders} auch woanders)" +
-                    info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, platz >= 0) {
+                    info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, false, 8, platz >= 0) {
                     val y = scroll.scrollY
                     if (!rang.remove(n)) {
                         rang.add(n)
@@ -254,7 +261,7 @@ class AufraeumActivity : Activity() {
         fun name(n: String) = if (n == ".") "(Hauptverzeichnis)" else n
         val root = Raster.root(this)
         root.addView(Ui.text(this, name(d.ordner), 16f, Ui.GOLD, true))
-        root.addView(Ui.text(this, "${d.treffer.size} Dateien mit Kopien. Unten steht, wo die Kopien liegen.", 12f, Ui.INK, false))
+        root.addView(Ui.text(this, "${d.treffer.size} Dateien mit Kopien. Unten steht, wo die Kopien liegen. Antippen (rot ⛔) = diese Datei in ALLEN Ordnern aussortieren.", 12f, Ui.INK, false))
         fun waehlen(liste: List<Aufraeumen.Gruppe>, bevorzugtOrdner: String) {
             if (liste.isEmpty()) {
                 AlertDialog.Builder(this).setMessage("Hier gibt es nichts zu tun.").setPositiveButton("OK", null).show()
@@ -273,9 +280,21 @@ class AufraeumActivity : Activity() {
         val b = Aufraeumen.aussortierenHier(d)
         root.addView(Raster.knopf(this, "Hier behalten · ${a.sumOf { it.weg.size }} Kopien woanders aussortieren", true) { waehlen(a, d.ordner) })
         root.addView(Raster.knopf(this, "Aus diesem Ordner aussortieren · ${b.sumOf { it.weg.size }} Dateien", false) { waehlen(b, "") })
+        val entfernen = HashSet<File>()
+        val alleKnopf = Raster.knopf(this, "", false) {
+            if (entfernen.isEmpty()) {
+                AlertDialog.Builder(this).setMessage("Bitte erst Bilder/Videos antippen (rot).").setPositiveButton("OK", null).show()
+                return@knopf
+            }
+            waehlen(d.gruppen.filter { g -> g.any { it in entfernen } }.map { g -> Aufraeumen.Gruppe(g[0], g.drop(1), emptyList(), true) }, "")
+        }
+        fun aktual() { alleKnopf.text = "Markierte in ALLEN Ordnern aussortieren (${entfernen.size})" }
+        aktual()
+        root.addView(alleKnopf)
         root.addView(Raster.knopf(this, "Zurück zur Ordnerliste", false) { AufraeumService.detail = null; ansicht = "ordner"; show() })
         val map = d.treffer.associateBy { it.datei }
-        val raster = Raster(this, d.treffer.map { it.datei }, { false }, Color.TRANSPARENT, { it.name },
+        val raster = Raster(this, d.treffer.map { it.datei }, { it in entfernen }, Color.parseColor("#C62828"),
+            { (if (it in entfernen) "⛔ " else "") + it.name },
             { f ->
                 val t = map[f]
                 val teile = ArrayList<String>()
@@ -283,7 +302,7 @@ class AufraeumActivity : Activity() {
                     teile.add("auch in: " + t.woanders.map { it.parentFile!!.relativeTo(Dateien.basis()).path.ifEmpty { "(Hauptverzeichnis)" } }.distinct().joinToString(", "))
                 if (t != null && t.selben.isNotEmpty()) teile.add("${t.selben.size} Kopie(n) im selben Ordner")
                 teile.joinToString("\n")
-            }, { }, null)
+            }, { f -> if (!entfernen.remove(f)) entfernen.add(f); aktual() }, null)
         root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this@AufraeumActivity, 6) })
     }
 
@@ -310,7 +329,7 @@ class AufraeumActivity : Activity() {
     }
 
     private fun betroffen(): List<File> =
-        AufraeumService.gruppen.orEmpty().flatMap { it.weg + if (intern) it.intern else emptyList() }
+        AufraeumService.gruppen.orEmpty().flatMap { it.weg + (if (intern) it.intern else emptyList()) + (if (it.auchBehalten) listOf(it.behalten) else emptyList()) }
 
     private fun verschiebenFragen() {
         val dateien = betroffen().filter { it !in ausnahmen }
@@ -336,6 +355,8 @@ class AufraeumActivity : Activity() {
         val dateien = betroffen().filter { it !in ausnahmen }
         val bytes = dateien.sumOf { it.length() }
         add(Ui.text(this, "${dateien.size} Dateien, ${Dateien.gb(bytes)} aussortieren", 17f, Ui.GOLD, true), 14)
+        val komplettN = AufraeumService.gruppen.orEmpty().count { it.auchBehalten }
+        if (komplettN > 0) text("Achtung: $komplettN Bilder/Videos werden in ALLEN Ordnern entfernt (auch die letzte Kopie).", 4)
         if (bevorzugt.isNotEmpty()) text("Bevorzugt (bleibt): ${if (bevorzugt == ".") "(Hauptverzeichnis)" else bevorzugt}", 4)
         for ((dir, files) in dateien.groupBy { it.parentFile }) {
             text("• ${files.size} aus ${dir?.relativeTo(Dateien.basis())?.path?.ifEmpty { "(Hauptverzeichnis)" }}", 4)
@@ -357,7 +378,11 @@ class AufraeumActivity : Activity() {
         imGrid = true
         val alle = betroffen()
         val bleibt = HashMap<File, File>()
-        for (g in AufraeumService.gruppen.orEmpty()) (g.weg + g.intern).forEach { bleibt[it] = g.behalten }
+        val komplett = HashSet<File>()
+        for (g in AufraeumService.gruppen.orEmpty()) {
+            if (g.auchBehalten) { komplett.add(g.behalten); komplett.addAll(g.weg) }
+            else (g.weg + g.intern).forEach { bleibt[it] = g.behalten }
+        }
         val root = Raster.root(this)
         val info = Ui.text(this, "", 15f, Ui.GOLD, true)
         fun aktual() {
@@ -375,7 +400,7 @@ class AufraeumActivity : Activity() {
             Raster.knopf(this, "Keine markieren", false) { ausnahmen.addAll(alle); aktual(); show() }))
         val raster = Raster(this, alle, { it !in ausnahmen }, Color.parseColor("#C62828"),
             { (if (it !in ausnahmen) "✕ " else "") + it.name },
-            { f -> bleibt[f]?.let { "Bleibt: " + it.relativeTo(Dateien.basis()).path } },
+            { f -> if (f in komplett) "Alle Kopien werden entfernt" else bleibt[f]?.let { "Bleibt: " + it.relativeTo(Dateien.basis()).path } },
             { f -> if (!ausnahmen.remove(f)) ausnahmen.add(f); aktual() },
             { f ->
                 val kept = bleibt[f]

@@ -66,7 +66,7 @@ class AussortiertActivity : Activity() {
         }
         val info = Ui.text(this, "", 14f, Ui.INK, false)
         root.addView(info)
-        root.addView(Ui.text(this, "Zurücklegen = zurück an den alten Ort. Löschen ist endgültig, erst dann wird Platz frei. Antippen = auswählen (gelb).", 11f, Ui.INK, false))
+        root.addView(Ui.text(this, "Zurücklegen = zurück an den alten Ort. Löschen ist endgültig, erst dann wird Platz frei. Antippen = auswählen (rot).", 11f, Ui.INK, false))
         val zurueck: Button
         val loeschen: Button
         fun gewaehlt() = dateien.filter { it in auswahl }
@@ -93,7 +93,7 @@ class AussortiertActivity : Activity() {
         root.addView(Raster.zeile(this,
             Raster.knopf(this, "Alle zurücklegen", false) { arbeiten("Lege zurück …") { Aufraeumen.zuruecklegen(applicationContext, dateien) } },
             Raster.knopf(this, "Alle löschen", false) { bestaetigen(dateien) }))
-        raster = Raster(this, dateien, { it in auswahl }, Color.parseColor("#B8921F"),
+        raster = Raster(this, dateien, { it in auswahl }, Color.parseColor("#C62828"),
             { it.name }, { Dateien.gb(it.length()) },
             { f -> if (!auswahl.remove(f)) auswahl.add(f); aktual() }, null)
         root.addView(raster.view, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.dp(this@AussortiertActivity, 6) })

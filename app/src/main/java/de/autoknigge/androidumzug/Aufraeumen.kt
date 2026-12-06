@@ -11,7 +11,7 @@ object Aufraeumen {
     private val medien = Dateien.bilder + listOf("dng", "mp4", "mov", "3gp", "mkv", "webm", "avi")
 
     /** weg: in einem niedriger eingestuften Ordner. intern: zweite Kopie im Ordner der behaltenen Datei. */
-    class Gruppe(val behalten: File, val weg: List<File>, val intern: List<File>)
+    class Gruppe(val behalten: File, val weg: List<File>, val intern: List<File>, val auchBehalten: Boolean = false)
 
     private fun relativ(f: File) = f.relativeTo(Dateien.basis()).path
 
@@ -299,7 +299,7 @@ object Aufraeumen {
         for (g in groups) {
             // Nur verschieben, wenn die behaltene Datei noch da ist
             if (!g.behalten.isFile) continue
-            for (f in g.weg + if (mitIntern) g.intern else emptyList()) {
+            for (f in g.weg + (if (mitIntern) g.intern else emptyList()) + (if (g.auchBehalten) listOf(g.behalten) else emptyList())) {
                 if (f in ausnahmen) continue
                 val size = f.length()
                 if (!f.isFile || size != g.behalten.length()) {
