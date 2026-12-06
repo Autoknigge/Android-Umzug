@@ -113,6 +113,9 @@ class MainActivity : Activity() {
                 } else startActivity(Intent(this, AufraeumActivity::class.java))
             }
         }
+        button("🗂 Aussortiert verwalten") {
+            if (fileAccess()) startActivity(Intent(this, AussortiertActivity::class.java))
+        }
         section("Vorbereiten")
         button("SD-Karte / Ordner hinzufügen") {
             @Suppress("DEPRECATION")

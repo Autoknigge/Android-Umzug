@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.os.Handler
@@ -21,10 +22,13 @@ class AufraeumActivity : Activity() {
     private lateinit var box: LinearLayout
     private lateinit var scroll: ScrollView
     private var status: TextView? = null
-    private val rang = ArrayList<String>()
+    private val rang = ArrayList<String>()   // Stufe 2: Reihenfolge, Platz 1 bleibt
+    private val sel1 = LinkedHashSet<String>() // Stufe 1: gewählte Ordner
     private val ausnahmen = HashSet<File>()
     private var intern = false
-    private var ansicht = "ordner" // ordner, laeuft, uebersicht, bilder
+    private var stufe = 0 // 0 Start, 1 im selben Ordner, 2 zwischen Ordnern
+    private var bevorzugt = ""
+    private var ansicht = "start" // start, ordner, laeuft, uebersicht, bilder
     private var seite = 0
     private val handler = Handler(Looper.getMainLooper())
     private val loader = Executors.newSingleThreadExecutor()
@@ -39,8 +43,8 @@ class AufraeumActivity : Activity() {
                 AufraeumService.meldung = null
                 if (!text.isNullOrEmpty()) AlertDialog.Builder(this@AufraeumActivity)
                     .setMessage(text).setPositiveButton("OK", null).show()
-                ansicht = if (AufraeumService.gruppen != null) "uebersicht" else "ordner"
-                                show()
+                ansicht = if (AufraeumService.gruppen != null) "uebersicht" else if (stufe == 0) "start" else "ordner"
+                show()
             }
         }
     }
@@ -98,62 +102,117 @@ class AufraeumActivity : Activity() {
             }
             "uebersicht" -> uebersicht()
             "bilder" -> bilder()
-            else -> auswahl()
+            "ordner" -> ordnerListe()
+            else -> start()
         }
     }
 
-    private fun auswahl() {
-        val liste = AufraeumService.ordnerInfo
-        if (liste == null) {
-            text("Zuerst werden die Ordner gesucht, die Doppelte enthalten. Das kann beim ersten Mal dauern, danach geht es schneller.", 14)
-            button("Ordner mit Duplikaten suchen", true, 12) {
-                starte { c, progress ->
-                    val found = Aufraeumen.ordner(c, { AufraeumService.abbruch }, progress)
-                    AufraeumService.ordnerInfo = found
-                    if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
-                    else if (found.isEmpty()) "Keine Duplikate gefunden." else ""
-                }
-            }
-            return
-        }
-        if (liste.isEmpty()) {
-            text("Keine Duplikate gefunden.", 14)
-            button("Erneut suchen") { AufraeumService.ordnerInfo = null; show() }
-            return
-        }
-        rang.retainAll(liste.keys)
-        text("Nur Ordner mit Doppelten. Antippen = in die Rangfolge (1 = Kopie bleibt hier). " +
-            "Die Kopie im Ordner mit Platz 1 bleibt. WhatsApp ist ausgenommen, SD-Karten ebenfalls.", 12)
-        button("Vergleichen", true, 12) {
-            if (rang.isEmpty()) return@button
-            getSharedPreferences("aufraeumen", MODE_PRIVATE).edit().putString("rang", rang.joinToString("\n")).apply()
-            val gewaehlt = ArrayList(rang)
-            ausnahmen.clear()
-            intern = gewaehlt.size == 1
-            AufraeumService.gruppen = null
-            starte { c, progress ->
-                val found = Aufraeumen.suchen(c, gewaehlt, { AufraeumService.abbruch }, progress)
-                AufraeumService.gruppen = found?.takeIf { it.isNotEmpty() }
-                if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
-                else if (found.isEmpty()) "Keine identischen Dateien in diesen Ordnern." else ""
-            }
-        }
-        if (rang.isNotEmpty()) button("Rangfolge leeren") { rang.clear(); show() }
-        button("Ordnerliste neu suchen") { AufraeumService.ordnerInfo = null; show() }
+    private fun start() {
+        text("Erst Doppelte im selben Ordner aufräumen, danach Doppelte zwischen Ordnern. Gleiche Regeln für Fotos und Videos (nur exakt gleicher Inhalt). WhatsApp und SD-Karten sind ausgenommen. Es wird nichts gelöscht, nur nach „${Aufraeumen.ZIEL}“ verschoben.", 12)
+        button("1 · Doppelte im selben Ordner", true, 14) { stufe = 1; ansicht = "ordner"; show() }
+        button("2 · Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
+        button("🗂 Aussortiert verwalten") { startActivity(android.content.Intent(this, AussortiertActivity::class.java)) }
         button("Letztes Verschieben rückgängig machen") {
             starte { c, progress -> Aufraeumen.rueckgaengig(c, progress) }
         }
-        for ((name, info) in liste.entries.sortedBy { rang.indexOf(it.key).let { i -> if (i < 0) 9999 else i } }) {
-            val platz = rang.indexOf(name)
-            val label = (if (platz >= 0) "${platz + 1}.  " else "") + (if (name == ".") "(Hauptverzeichnis)" else name) + "  (${info.anzahl} Doppelte)" +
-                info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${it.key} (${it.value})" }
-            button(label, platz >= 0) {
-                val y = scroll.scrollY
-                if (!rang.remove(name)) rang.add(name)
-                show()
-                scroll.post { scroll.scrollTo(0, y) }
+        button("Zurück") { finish() }
+    }
+
+    private fun vorsuche() = button("Ordner mit Duplikaten suchen", true, 12) {
+        starte { c, progress ->
+            val found = Aufraeumen.ordner(c, { AufraeumService.abbruch }, progress)
+            AufraeumService.ordnerInfo = found
+            if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
+            else if (found.isEmpty()) "Keine Duplikate gefunden." else ""
+        }
+    }
+
+    private fun ordnerListe() {
+        val liste = AufraeumService.ordnerInfo
+        add(Ui.text(this, if (stufe == 1) "1 · Doppelte im selben Ordner" else "2 · Doppelte zwischen Ordnern", 16f, Ui.GOLD, true), 12)
+        if (liste == null) {
+            text("Zuerst werden die Ordner gesucht, die Doppelte enthalten. Das kann beim ersten Mal dauern, danach geht es schneller.", 8)
+            vorsuche()
+            button("Zurück") { stufe = 0; ansicht = "start"; show() }
+            return
+        }
+        val gefiltert = liste.filter { if (stufe == 1) it.value.intern > 0 else it.value.mit.isNotEmpty() }
+        if (gefiltert.isEmpty()) {
+            text(if (stufe == 1) "Keine Doppelten innerhalb eines Ordners." else "Keine Doppelten zwischen Ordnern.", 8)
+            button("Ordnerliste neu suchen") { AufraeumService.ordnerInfo = null; show() }
+            button("Zurück") { stufe = 0; ansicht = "start"; show() }
+            return
+        }
+        rang.retainAll(gefiltert.keys)
+        sel1.retainAll(gefiltert.keys)
+        fun name(n: String) = if (n == ".") "(Hauptverzeichnis)" else n
+        if (stufe == 1) {
+            text("Ordner antippen zum Auswählen. Pro Ordner bleibt je Datei eine Kopie (die älteste).", 8)
+            button("Aufräumen", true, 12) {
+                if (sel1.isEmpty()) return@button
+                val gewaehlt = ArrayList(sel1)
+                ausnahmen.clear()
+                intern = true
+                bevorzugt = ""
+                AufraeumService.gruppen = null
+                starte { c, progress ->
+                    val found = Aufraeumen.suchen(c, gewaehlt, true, { AufraeumService.abbruch }, progress)
+                    AufraeumService.gruppen = found?.takeIf { it.isNotEmpty() }
+                    if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
+                    else if (found.isEmpty()) "Keine identischen Dateien gefunden." else ""
+                }
+            }
+            button("Alle auswählen") { sel1.addAll(gefiltert.keys); show() }
+            button("Keine auswählen") { sel1.clear(); show() }
+            for ((n, info) in gefiltert) {
+                button((if (n in sel1) "☑ " else "☐ ") + name(n) + "  (${info.intern} zum Aussortieren)", n in sel1) {
+                    val y = scroll.scrollY
+                    if (!sel1.remove(n)) sel1.add(n)
+                    show()
+                    scroll.post { scroll.scrollTo(0, y) }
+                }
+            }
+        } else {
+            text("Ordner antippen. Der zuerst angetippte (Platz 1) ist der bevorzugte Ordner: dort bleiben die Bilder, die anderen Kopien werden aussortiert. Danach folgt Platz 2 usw.", 8)
+            button("Vergleichen", true, 12) {
+                val gewaehlt = ArrayList(rang)
+                val paare = gewaehlt.any { a -> gefiltert[a]?.mit?.keys?.any { it in gewaehlt } == true }
+                if (gewaehlt.size < 2 || !paare) {
+                    AlertDialog.Builder(this).setMessage("Bitte mindestens 2 Ordner wählen, die miteinander Doppelte haben (siehe ↔ in der Liste).")
+                        .setPositiveButton("OK", null).show()
+                    return@button
+                }
+                getSharedPreferences("aufraeumen", MODE_PRIVATE).edit().putString("rang", gewaehlt.joinToString("\n")).apply()
+                ausnahmen.clear()
+                intern = false
+                bevorzugt = gewaehlt[0]
+                AufraeumService.gruppen = null
+                starte { c, progress ->
+                    val found = Aufraeumen.suchen(c, gewaehlt, false, { AufraeumService.abbruch }, progress)
+                    AufraeumService.gruppen = found?.takeIf { it.isNotEmpty() }
+                    if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
+                    else if (found.isEmpty()) "Keine identischen Dateien in diesen Ordnern." else ""
+                }
+            }
+            if (rang.isNotEmpty()) button("Auswahl leeren") { rang.clear(); show() }
+            for ((n, info) in gefiltert.entries.sortedBy { rang.indexOf(it.key).let { i -> if (i < 0) 9999 else i } }) {
+                val platz = rang.indexOf(n)
+                val kopf = when {
+                    platz == 0 -> "Hier behalten:  "
+                    platz > 0 -> "Danach (${platz + 1}):  "
+                    else -> ""
+                }
+                button(kopf + name(n) + "  (${info.mit.values.sum()} auch woanders)" +
+                    info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, platz >= 0) {
+                    val y = scroll.scrollY
+                    if (!rang.remove(n)) rang.add(n)
+                    show()
+                    scroll.post { scroll.scrollTo(0, y) }
+                }
             }
         }
+        button("Ordnerliste neu suchen", false, 14) { AufraeumService.ordnerInfo = null; show() }
+        button("Zurück") { stufe = 0; ansicht = "start"; show() }
     }
 
     private fun betroffen(): List<File> =
@@ -163,11 +222,12 @@ class AufraeumActivity : Activity() {
         val dateien = betroffen().filter { it !in ausnahmen }
         val bytes = dateien.sumOf { it.length() }
         add(Ui.text(this, "${dateien.size} Dateien, ${Dateien.gb(bytes)} aussortieren", 17f, Ui.GOLD, true), 14)
+        if (bevorzugt.isNotEmpty()) text("Bevorzugt (bleibt): ${if (bevorzugt == ".") "(Hauptverzeichnis)" else bevorzugt}", 4)
         for ((dir, files) in dateien.groupBy { it.parentFile }) {
             text("• ${files.size} aus ${dir?.relativeTo(Dateien.basis())?.path?.ifEmpty { "(Hauptverzeichnis)" }}", 4)
         }
         val anzahlIntern = AufraeumService.gruppen.orEmpty().sumOf { it.intern.size }
-        if (anzahlIntern > 0) add(CheckBox(this).apply {
+        if (stufe == 2 && anzahlIntern > 0) add(CheckBox(this).apply {
             this.text = "Auch $anzahlIntern Doppelte innerhalb des behaltenen Ordners"
             setTextColor(Ui.INK)
             isChecked = intern
@@ -182,11 +242,13 @@ class AufraeumActivity : Activity() {
                     val mit = intern
                     val ohne = HashSet(ausnahmen)
                     AufraeumService.gruppen = null
+                    AufraeumService.ordnerInfo = null
+                    stufe = 0
                     starte { c, progress -> Aufraeumen.verschieben(c, groups, mit, ohne, progress) }
                 }
                 .setNegativeButton("Abbrechen", null).show()
         }
-        button("Andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
+        button("Abbrechen, andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
     }
 
     private fun vorschau(f: File): Bitmap? = try {
@@ -215,7 +277,7 @@ class AufraeumActivity : Activity() {
         val seiten = maxOf(1, (alle.size + proSeite - 1) / proSeite)
         seite = seite.coerceIn(0, seiten - 1)
         text("Rot mit ✕ = wird aussortiert. Antippen schaltet um, langer Druck zeigt die Kopie, die bleibt. Seite ${seite + 1} von $seiten", 12)
-        button("Fertig", true) { ansicht = "uebersicht"; show() }
+        button("Zurück zur Übersicht", true) { ansicht = "uebersicht"; show() }
         val bleibt = HashMap<File, File>()
         for (g in AufraeumService.gruppen.orEmpty()) (g.weg + g.intern).forEach { bleibt[it] = g.behalten }
         for (reihe in alle.drop(seite * proSeite).take(proSeite).chunked(3)) {
@@ -239,7 +301,7 @@ class AufraeumActivity : Activity() {
                 }
                 fun mark() {
                     val an = f !in ausnahmen
-                    cell.setBackgroundColor(if (an) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.TRANSPARENT)
+                    cell.setBackgroundColor(if (an) Color.parseColor("#C62828") else Color.TRANSPARENT)
                     cell.setPadding(dp(3), dp(3), dp(3), dp(3))
                     name.text = (if (an) "✕ " else "") + f.name
                 }
@@ -258,12 +320,15 @@ class AufraeumActivity : Activity() {
         if (seite > 0) button("Vorige Seite") { seite--; show() }
         button("Alle markieren") { ausnahmen.clear(); show() }
         button("Keine markieren") { ausnahmen.addAll(alle); show() }
-        button("Fertig") { ansicht = "uebersicht"; show() }
+        button("Zurück zur Übersicht") { ansicht = "uebersicht"; show() }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (ansicht == "bilder") { ansicht = "uebersicht"; show() }
-        else @Suppress("DEPRECATION") super.onBackPressed()
+        when (ansicht) {
+            "bilder" -> { ansicht = "uebersicht"; show() }
+            "ordner" -> { stufe = 0; ansicht = "start"; show() }
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
     }
 }

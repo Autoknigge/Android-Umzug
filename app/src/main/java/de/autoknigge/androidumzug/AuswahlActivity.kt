@@ -51,7 +51,7 @@ class AuswahlActivity : Activity() {
         if (gross) {
             add(Ui.header(this, "Große Dateien", "Haken entfernen = nicht mitnehmen", Ui.KOPF), 0)
             for (e in Auswahl.gross) check(e, "${Dateien.gb(e.size)}  ·  ${datum(e.zeit)}\n${e.name}") { _, v -> set(e, v) }
-            add(Ui.button(this, "Fertig", true) { finish() }, 14)
+            add(Ui.button(this, "Schließen (Auswahl gilt für den Export)", true) { finish() }, 14)
             return
         }
         val groups = Auswahl.duplikate
@@ -111,6 +111,6 @@ class AuswahlActivity : Activity() {
             }
             show()
         })
-        add(Ui.button(this, "Fertig", true) { finish() })
+        add(Ui.button(this, "Schließen (Auswahl gilt für den Export)", true) { finish() })
     }
 }

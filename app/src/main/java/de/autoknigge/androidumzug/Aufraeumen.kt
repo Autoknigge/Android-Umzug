@@ -17,7 +17,8 @@ object Aufraeumen {
 
     private fun istMedium(f: File) = f.isFile && f.length() > 0 && f.extension.lowercase() in medien
 
-    class Info(val anzahl: Int, val mit: Map<String, Int>)
+    /** intern: überzählige Kopien im Ordner selbst; mit: Dateien, die auch in anderen Ordnern liegen (je Partnerordner). */
+    class Info(val intern: Int, val mit: Map<String, Int>)
 
     private fun cacheLaden(c: Context): HashMap<String, String> {
         val bekannt = HashMap<String, String>()
@@ -60,7 +61,7 @@ object Aufraeumen {
         val gesamt = kandidaten.sumOf { it.size }
         val t0 = System.currentTimeMillis()
         var n = 0
-        val anzahl = HashMap<String, Int>()
+        val intern = HashMap<String, Int>()
         val mit = HashMap<String, HashMap<String, Int>>()
         fun ordnerVon(f: File) = relativ(f.parentFile!!).ifEmpty { "." }
         for (same in kandidaten) {
@@ -71,18 +72,17 @@ object Aufraeumen {
                 if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
             }
             for (g in nachHash.values.filter { it.size > 1 }) {
-                val ordner = g.map { ordnerVon(it) }
-                for (f in g) {
-                    val o = ordnerVon(f)
-                    anzahl[o] = (anzahl[o] ?: 0) + 1
-                    for (p in ordner.distinct().filter { it != o }) {
+                val proOrdner = g.groupBy { ordnerVon(it) }
+                for ((o, files) in proOrdner) {
+                    if (files.size > 1) intern[o] = (intern[o] ?: 0) + files.size - 1
+                    for (p in proOrdner.keys.filter { it != o }) {
                         val m = mit.getOrPut(o) { HashMap() }
-                        m[p] = (m[p] ?: 0) + 1
+                        m[p] = (m[p] ?: 0) + files.size
                     }
                 }
             }
         }
-        return anzahl.mapValues { Info(it.value, mit[it.key].orEmpty()) }.toSortedMap()
+        return (intern.keys + mit.keys).associateWith { Info(intern[it] ?: 0, mit[it].orEmpty()) }.toSortedMap()
     }
 
     private fun rest(start: Long, n: Int, gesamt: Int): String {
@@ -105,14 +105,15 @@ object Aufraeumen {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    /** [rang]: Ordner in der Reihenfolge, in der behalten wird. Prüfsummen werden laufend gemerkt. */
-    fun suchen(c: Context, rang: List<String>, abbruch: () -> Boolean, progress: (String) -> Unit): List<Gruppe>? {
+    /** [rang]: Ordner in der Reihenfolge, in der behalten wird. nurIntern: nur Doppelte innerhalb jedes Ordners. */
+    fun suchen(c: Context, rang: List<String>, nurIntern: Boolean, abbruch: () -> Boolean, progress: (String) -> Unit): List<Gruppe>? {
         val base = Dateien.basis()
         val bekannt = cacheLaden(c)
         val dateien = rang.flatMap { o ->
             (if (o == ".") base else File(base, o)).listFiles().orEmpty().filter { istMedium(it) }
         }
-        val kandidaten = dateien.groupBy { it.length() }.values.filter { it.size > 1 }
+        val kandidaten = (if (nurIntern) dateien.groupBy { it.parentFile to it.length() } else dateien.groupBy { it.length() })
+            .values.filter { it.size > 1 }
         val gesamt = kandidaten.sumOf { it.size }
         val t0 = System.currentTimeMillis()
         var n = 0
@@ -121,8 +122,7 @@ object Aufraeumen {
             val nachHash = HashMap<String, MutableList<File>>()
             for (f in same) {
                 if (abbruch()) return null
-                val h = summe(c, f, bekannt)
-                if (h != null) nachHash.getOrPut(h) { ArrayList() }.add(f)
+                summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
                 if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
             }
             for (g in nachHash.values.filter { it.size > 1 }) {
@@ -136,9 +136,77 @@ object Aufraeumen {
         return groups
     }
 
+    /** Dateien im Ordner „Aussortiert“. */
+    fun inhalt(): List<File> {
+        val out = ArrayList<File>()
+        fun walk(d: File) {
+            for (f in d.listFiles() ?: return) if (f.isDirectory) walk(f) else if (f.name != ".nomedia") out.add(f)
+        }
+        walk(File(Dateien.basis(), ZIEL))
+        return out.sortedBy { it.path }
+    }
+
+    private fun eintraege(c: Context): Map<String, String> {
+        val m = HashMap<String, String>()
+        val log = File(c.filesDir, "verschoben.tsv")
+        if (log.exists()) log.forEachLine { l -> l.split('\t').takeIf { it.size == 2 }?.let { m[it[1]] = it[0] } }
+        return m
+    }
+
+    private fun protokollKuerzen(c: Context, erledigt: Set<String>) {
+        val log = File(c.filesDir, "verschoben.tsv")
+        if (!log.exists()) return
+        val rest = log.readLines().filter { l -> l.split('\t').getOrNull(1) !in erledigt }
+        if (rest.isEmpty()) log.delete() else log.writeText(rest.joinToString("\n", postfix = "\n"))
+    }
+
+    fun zuruecklegen(c: Context, files: List<File>): String {
+        val ziel = File(Dateien.basis(), ZIEL)
+        val alt = eintraege(c)
+        val erledigt = HashSet<String>()
+        val scans = ArrayList<String>()
+        var rest = 0
+        for (f in files) {
+            val nach = File(alt[f.path] ?: File(Dateien.basis(), f.relativeTo(ziel).path).path)
+            nach.parentFile?.mkdirs()
+            if (f.isFile && !nach.exists() && f.renameTo(nach)) {
+                erledigt.add(f.path)
+                scans.add(nach.path)
+            } else rest++
+        }
+        protokollKuerzen(c, erledigt)
+        scan(c, scans)
+        leereOrdner(ziel)
+        return "${erledigt.size} Dateien zurückgelegt." + if (rest > 0) "\n$rest nicht möglich (Platz am alten Ort belegt)." else ""
+    }
+
+    fun loeschen(c: Context, files: List<File>): String {
+        var n = 0
+        var bytes = 0L
+        val erledigt = HashSet<String>()
+        for (f in files) {
+            val size = f.length()
+            if (f.delete()) {
+                n++
+                bytes += size
+                erledigt.add(f.path)
+            }
+        }
+        protokollKuerzen(c, erledigt)
+        leereOrdner(File(Dateien.basis(), ZIEL))
+        return "$n Dateien endgültig gelöscht, ${Dateien.gb(bytes)} frei."
+    }
+
+    private fun leereOrdner(d: File) {
+        for (f in d.listFiles().orEmpty()) if (f.isDirectory) {
+            leereOrdner(f)
+            f.delete() // nur wenn leer
+        }
+    }
+
     private fun protokoll(c: Context) = File(c.filesDir, "verschoben.tsv")
 
-    private fun scan(c: Context, paths: List<String>) {
+    fun scan(c: Context, paths: List<String>) {
         paths.chunked(200).forEach { MediaScannerConnection.scanFile(c, it.toTypedArray(), null, null) }
     }
 
