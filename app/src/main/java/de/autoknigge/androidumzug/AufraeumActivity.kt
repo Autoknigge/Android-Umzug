@@ -21,7 +21,6 @@ class AufraeumActivity : Activity() {
     private lateinit var box: LinearLayout
     private lateinit var scroll: ScrollView
     private var status: TextView? = null
-    private var ordner: Map<String, Int>? = null
     private val rang = ArrayList<String>()
     private val ausnahmen = HashSet<File>()
     private var intern = false
@@ -41,8 +40,7 @@ class AufraeumActivity : Activity() {
                 if (!text.isNullOrEmpty()) AlertDialog.Builder(this@AufraeumActivity)
                     .setMessage(text).setPositiveButton("OK", null).show()
                 ansicht = if (AufraeumService.gruppen != null) "uebersicht" else "ordner"
-                if (ansicht == "ordner") ordner = null
-                show()
+                                show()
             }
         }
     }
@@ -105,20 +103,26 @@ class AufraeumActivity : Activity() {
     }
 
     private fun auswahl() {
-        val liste = ordner
+        val liste = AufraeumService.ordnerInfo
         if (liste == null) {
-            text("Ordner werden gesucht …", 14)
-            Thread {
-                val found = Aufraeumen.ordner()
-                runOnUiThread {
-                    ordner = found
-                    rang.retainAll(found.keys)
-                    if (ansicht == "ordner" && !isDestroyed) show()
+            text("Zuerst werden die Ordner gesucht, die Doppelte enthalten. Das kann beim ersten Mal dauern, danach geht es schneller.", 14)
+            button("Ordner mit Duplikaten suchen", true, 12) {
+                starte { c, progress ->
+                    val found = Aufraeumen.ordner(c, { AufraeumService.abbruch }, progress)
+                    AufraeumService.ordnerInfo = found
+                    if (found == null) "Abgebrochen. Bereits Geprüftes ist gemerkt."
+                    else if (found.isEmpty()) "Keine Duplikate gefunden." else ""
                 }
-            }.start()
+            }
             return
         }
-        text("Ordner in deiner Rangfolge antippen (mindestens 2, oder 1 für Doppelte darin). " +
+        if (liste.isEmpty()) {
+            text("Keine Duplikate gefunden.", 14)
+            button("Erneut suchen") { AufraeumService.ordnerInfo = null; show() }
+            return
+        }
+        rang.retainAll(liste.keys)
+        text("Nur Ordner mit Doppelten. Antippen = in die Rangfolge (1 = Kopie bleibt hier). " +
             "Die Kopie im Ordner mit Platz 1 bleibt. WhatsApp ist ausgenommen, SD-Karten ebenfalls.", 12)
         button("Vergleichen", true, 12) {
             if (rang.isEmpty()) return@button
@@ -135,12 +139,14 @@ class AufraeumActivity : Activity() {
             }
         }
         if (rang.isNotEmpty()) button("Rangfolge leeren") { rang.clear(); show() }
+        button("Ordnerliste neu suchen") { AufraeumService.ordnerInfo = null; show() }
         button("Letztes Verschieben rückgängig machen") {
             starte { c, progress -> Aufraeumen.rueckgaengig(c, progress) }
         }
-        for ((name, anzahl) in liste.entries.sortedBy { rang.indexOf(it.key).let { i -> if (i < 0) 9999 else i } }) {
+        for ((name, info) in liste.entries.sortedBy { rang.indexOf(it.key).let { i -> if (i < 0) 9999 else i } }) {
             val platz = rang.indexOf(name)
-            val label = (if (platz >= 0) "${platz + 1}.  " else "") + (if (name == ".") "(Hauptverzeichnis)" else name) + "  ($anzahl)"
+            val label = (if (platz >= 0) "${platz + 1}.  " else "") + (if (name == ".") "(Hauptverzeichnis)" else name) + "  (${info.anzahl} Doppelte)" +
+                info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${it.key} (${it.value})" }
             button(label, platz >= 0) {
                 val y = scroll.scrollY
                 if (!rang.remove(name)) rang.add(name)
@@ -167,7 +173,7 @@ class AufraeumActivity : Activity() {
             isChecked = intern
             setOnCheckedChangeListener { _, v -> intern = v; show() }
         }, 12)
-        button("Bilder ansehen / Ausnahmen", false, 14) { seite = 0; ansicht = "bilder"; show() }
+        button("Bilder ansehen / Auswahl ändern", false, 14) { seite = 0; ansicht = "bilder"; show() }
         button("Nach „${Aufraeumen.ZIEL}“ verschieben", true) {
             if (dateien.isEmpty()) return@button
             AlertDialog.Builder(this).setMessage("${dateien.size} Dateien verschieben? Je Gruppe bleibt eine Kopie am Platz.")
@@ -180,7 +186,7 @@ class AufraeumActivity : Activity() {
                 }
                 .setNegativeButton("Abbrechen", null).show()
         }
-        button("Andere Ordner wählen") { AufraeumService.gruppen = null; ordner = null; ansicht = "ordner"; show() }
+        button("Andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
     }
 
     private fun vorschau(f: File): Bitmap? = try {
@@ -208,7 +214,7 @@ class AufraeumActivity : Activity() {
         val proSeite = 30
         val seiten = maxOf(1, (alle.size + proSeite - 1) / proSeite)
         seite = seite.coerceIn(0, seiten - 1)
-        text("Antippen = behalten (blass). Seite ${seite + 1} von $seiten", 12)
+        text("Rot mit ✕ = wird aussortiert. Antippen schaltet um. Seite ${seite + 1} von $seiten", 12)
         button("Fertig", true) { ansicht = "uebersicht"; show() }
         for (reihe in alle.drop(seite * proSeite).take(proSeite).chunked(3)) {
             val row = LinearLayout(this)
@@ -218,7 +224,12 @@ class AufraeumActivity : Activity() {
                 val name = Ui.text(this, f.name, 11f, Ui.INK, false).apply { maxLines = 2 }
                 cell.addView(image, LinearLayout.LayoutParams(Ui.MATCH, dp(100)))
                 cell.addView(name)
-                fun mark() { cell.alpha = if (f in ausnahmen) 0.3f else 1f }
+                fun mark() {
+                    val an = f !in ausnahmen
+                    cell.setBackgroundColor(if (an) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.TRANSPARENT)
+                    cell.setPadding(dp(3), dp(3), dp(3), dp(3))
+                    name.text = (if (an) "✕ " else "") + f.name
+                }
                 mark()
                 cell.setOnClickListener { if (!ausnahmen.remove(f)) ausnahmen.add(f); mark() }
                 row.addView(cell, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { marginEnd = dp(4) })
@@ -232,7 +243,8 @@ class AufraeumActivity : Activity() {
         }
         if (seite < seiten - 1) button("Nächste Seite", true, 14) { seite++; show() }
         if (seite > 0) button("Vorige Seite") { seite--; show() }
-        button("Alle dieser Seite behalten") { ausnahmen.addAll(alle.drop(seite * proSeite).take(proSeite)); show() }
+        button("Alle markieren") { ausnahmen.clear(); show() }
+        button("Keine markieren") { ausnahmen.addAll(alle); show() }
         button("Fertig") { ansicht = "uebersicht"; show() }
     }
 

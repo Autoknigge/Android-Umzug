@@ -17,23 +17,71 @@ object Aufraeumen {
 
     private fun istMedium(f: File) = f.isFile && f.length() > 0 && f.extension.lowercase() in medien
 
-    /** Ordner mit Fotos oder Videos samt Anzahl. WhatsApp und "Android" bleiben außen vor. */
-    fun ordner(): Map<String, Int> {
+    class Info(val anzahl: Int, val mit: Map<String, Int>)
+
+    private fun cacheLaden(c: Context): HashMap<String, String> {
+        val bekannt = HashMap<String, String>()
+        val cache = File(c.filesDir, "pruefsummen.tsv")
+        if (cache.exists()) cache.forEachLine {
+            val i = it.lastIndexOf('\t')
+            if (i > 0) bekannt[it.substring(0, i)] = it.substring(i + 1)
+        }
+        return bekannt
+    }
+
+    private fun summe(c: Context, f: File, bekannt: HashMap<String, String>): String? {
+        val key = "${f.path}\t${f.length()}\t${f.lastModified()}"
+        bekannt[key]?.let { return it }
+        return try {
+            hash(f).also {
+                File(c.filesDir, "pruefsummen.tsv").appendText("$key\t$it\n")
+                bekannt[key] = it
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Vorsuche: nur Ordner, die Doppelte enthalten, mit Anzahl und Partner-Ordnern. WhatsApp, Android, Aussortiert bleiben außen vor. */
+    fun ordner(c: Context, abbruch: () -> Boolean, progress: (String) -> Unit): Map<String, Info>? {
         val base = Dateien.basis()
         val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
-        val out = sortedMapOf<String, Int>()
+        val alle = ArrayList<File>()
         fun walk(dir: File) {
             for (f in dir.listFiles() ?: return) {
                 if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
-                if (f.isDirectory) walk(f)
-                else if (istMedium(f)) {
-                    val key = relativ(dir).ifEmpty { "." }
-                    out[key] = (out[key] ?: 0) + 1
+                if (f.isDirectory) walk(f) else if (istMedium(f)) alle.add(f)
+            }
+        }
+        progress("Ordner werden durchsucht …")
+        walk(base)
+        val bekannt = cacheLaden(c)
+        val kandidaten = alle.groupBy { it.length() }.values.filter { it.size > 1 }
+        val gesamt = kandidaten.sumOf { it.size }
+        var n = 0
+        val anzahl = HashMap<String, Int>()
+        val mit = HashMap<String, HashMap<String, Int>>()
+        fun ordnerVon(f: File) = relativ(f.parentFile!!).ifEmpty { "." }
+        for (same in kandidaten) {
+            val nachHash = HashMap<String, MutableList<File>>()
+            for (f in same) {
+                if (abbruch()) return null
+                summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
+                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen …")
+            }
+            for (g in nachHash.values.filter { it.size > 1 }) {
+                val ordner = g.map { ordnerVon(it) }
+                for (f in g) {
+                    val o = ordnerVon(f)
+                    anzahl[o] = (anzahl[o] ?: 0) + 1
+                    for (p in ordner.distinct().filter { it != o }) {
+                        val m = mit.getOrPut(o) { HashMap() }
+                        m[p] = (m[p] ?: 0) + 1
+                    }
                 }
             }
         }
-        walk(base)
-        return out
+        return anzahl.mapValues { Info(it.value, mit[it.key].orEmpty()) }.toSortedMap()
     }
 
     private fun hash(f: File): String {
@@ -52,12 +100,7 @@ object Aufraeumen {
     /** [rang]: Ordner in der Reihenfolge, in der behalten wird. Prüfsummen werden laufend gemerkt. */
     fun suchen(c: Context, rang: List<String>, abbruch: () -> Boolean, progress: (String) -> Unit): List<Gruppe>? {
         val base = Dateien.basis()
-        val cache = File(c.filesDir, "pruefsummen.tsv")
-        val bekannt = HashMap<String, String>()
-        if (cache.exists()) cache.forEachLine {
-            val i = it.lastIndexOf('\t')
-            if (i > 0) bekannt[it.substring(0, i)] = it.substring(i + 1)
-        }
+        val bekannt = cacheLaden(c)
         val dateien = rang.flatMap { o ->
             (if (o == ".") base else File(base, o)).listFiles().orEmpty().filter { istMedium(it) }
         }
@@ -69,12 +112,7 @@ object Aufraeumen {
             val nachHash = HashMap<String, MutableList<File>>()
             for (f in same) {
                 if (abbruch()) return null
-                val key = "${f.path}\t${f.length()}\t${f.lastModified()}"
-                val h = bekannt[key] ?: try {
-                    hash(f).also { cache.appendText("$key\t$it\n") }
-                } catch (e: Exception) {
-                    null
-                }
+                val h = summe(c, f, bekannt)
                 if (h != null) nachHash.getOrPut(h) { ArrayList() }.add(f)
                 if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen …")
             }
