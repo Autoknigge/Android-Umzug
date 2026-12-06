@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.7"
+        versionName = "1.8"
     }
     // "play": zum Veröffentlichen. "pro": mit Anrufliste und eigenen Notizen.
     flavorDimensions += "edition"

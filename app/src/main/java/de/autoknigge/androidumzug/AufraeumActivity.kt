@@ -169,13 +169,17 @@ class AufraeumActivity : Activity() {
                 }
             }
         } else {
-            text("Ordner antippen. Der zuerst angetippte (Platz 1) ist der bevorzugte Ordner: dort bleiben die Bilder, die anderen Kopien werden aussortiert. Danach folgt Platz 2 usw.", 8)
+            text("Ordner antippen: Er ist Platz 1 (Bilder bleiben dort), seine Partner (↔) werden automatisch als Platz 2 usw. mitgewählt. Nicht gewünschte Partner wieder antippen, Reihenfolge mit ▲ ▼ ändern.", 8)
             button("Vergleichen", true, 12) {
                 val gewaehlt = ArrayList(rang)
                 letzterRang = gewaehlt
                 val paare = gewaehlt.any { a -> gefiltert[a]?.mit?.keys?.any { it in gewaehlt } == true }
                 if (gewaehlt.size < 2 || !paare) {
-                    AlertDialog.Builder(this).setMessage("Bitte mindestens 2 Ordner wählen, die miteinander Doppelte haben (siehe ↔ in der Liste).")
+                    val erster = gewaehlt.firstOrNull()
+                    val partner = erster?.let { gefiltert[it]?.mit?.keys?.joinToString(", ") { p -> name(p) } }.orEmpty()
+                    AlertDialog.Builder(this).setMessage(
+                        if (erster == null) "Bitte einen Ordner antippen. Seine Partnerordner (↔) werden automatisch mitgewählt."
+                        else "${name(erster)} hat Doppelte mit: $partner. Bitte mindestens einen davon auch wählen.")
                         .setPositiveButton("OK", null).show()
                     return@button
                 }
@@ -203,7 +207,12 @@ class AufraeumActivity : Activity() {
                 button(kopf + name(n) + "  (${info.mit.values.sum()} auch woanders)" +
                     info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, platz >= 0) {
                     val y = scroll.scrollY
-                    if (!rang.remove(n)) rang.add(n)
+                    if (!rang.remove(n)) {
+                        rang.add(n)
+                        // Partnerordner mit Doppelten gleich mitwählen (die meisten zuerst)
+                        info.mit.entries.sortedByDescending { it.value }.map { it.key }
+                            .filter { it in gefiltert && it !in rang }.forEach { rang.add(it) }
+                    }
                     show()
                     scroll.post { scroll.scrollTo(0, y) }
                 }
