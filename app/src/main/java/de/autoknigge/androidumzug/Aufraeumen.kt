@@ -136,6 +136,16 @@ object Aufraeumen {
         return groups
     }
 
+    /** Gleiche Gruppen mit neuer Rangfolge, ohne erneute Prüfung. */
+    fun neuSortieren(groups: List<Gruppe>, rang: List<String>): List<Gruppe> = groups.map { g ->
+        val alle = listOf(g.behalten) + g.weg + g.intern
+        fun platz(f: File) = rang.indexOf(relativ(f.parentFile!!).ifEmpty { "." })
+        val sorted = alle.sortedWith(compareBy({ platz(it) }, { it.lastModified() }, { it.name.length }, { it.name }))
+        val keep = sorted[0]
+        val (intern, weg) = sorted.drop(1).partition { it.parentFile == keep.parentFile }
+        Gruppe(keep, weg, intern)
+    }
+
     /** Dateien im Ordner „Aussortiert“. */
     fun inhalt(): List<File> {
         val out = ArrayList<File>()

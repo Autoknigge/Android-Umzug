@@ -28,6 +28,7 @@ class AufraeumActivity : Activity() {
     private var seite = 0
     private val handler = Handler(Looper.getMainLooper())
     private var imGrid = false
+    private var letzterRang: List<String> = emptyList()
 
     private val poll = object : Runnable {
         override fun run() {
@@ -171,6 +172,7 @@ class AufraeumActivity : Activity() {
             text("Ordner antippen. Der zuerst angetippte (Platz 1) ist der bevorzugte Ordner: dort bleiben die Bilder, die anderen Kopien werden aussortiert. Danach folgt Platz 2 usw.", 8)
             button("Vergleichen", true, 12) {
                 val gewaehlt = ArrayList(rang)
+                letzterRang = gewaehlt
                 val paare = gewaehlt.any { a -> gefiltert[a]?.mit?.keys?.any { it in gewaehlt } == true }
                 if (gewaehlt.size < 2 || !paare) {
                     AlertDialog.Builder(this).setMessage("Bitte mindestens 2 Ordner wählen, die miteinander Doppelte haben (siehe ↔ in der Liste).")
@@ -190,6 +192,7 @@ class AufraeumActivity : Activity() {
                 }
             }
             if (rang.isNotEmpty()) button("Auswahl leeren") { rang.clear(); show() }
+            if (rang.size >= 2) button("Reihenfolge umdrehen") { rang.reverse(); show() }
             for ((n, info) in gefiltert.entries.sortedBy { rang.indexOf(it.key).let { i -> if (i < 0) 9999 else i } }) {
                 val platz = rang.indexOf(n)
                 val kopf = when {
@@ -204,10 +207,35 @@ class AufraeumActivity : Activity() {
                     show()
                     scroll.post { scroll.scrollTo(0, y) }
                 }
+                if (platz >= 0) add(Raster.zeile(this,
+                    Raster.knopf(this, "▲ höher", false) { schiebe(platz, -1) },
+                    Raster.knopf(this, "▼ tiefer", false) { schiebe(platz, 1) }), 2)
             }
         }
         button("Ordnerliste neu suchen", false, 14) { AufraeumService.ordnerInfo = null; show() }
         button("Zurück") { stufe = 0; ansicht = "start"; show() }
+    }
+
+    private fun schiebe(i: Int, d: Int) {
+        val j = i + d
+        if (j in rang.indices) java.util.Collections.swap(rang, i, j)
+        show()
+    }
+
+    private fun bevorzugtWechseln() {
+        val liste = letzterRang
+        AlertDialog.Builder(this).setTitle("Hier behalten")
+            .setItems(liste.map { if (it == ".") "(Hauptverzeichnis)" else it }.toTypedArray()) { _, i ->
+                val neu = listOf(liste[i]) + liste.filterIndexed { k, _ -> k != i }
+                letzterRang = neu
+                rang.clear()
+                rang.addAll(neu)
+                getSharedPreferences("aufraeumen", MODE_PRIVATE).edit().putString("rang", neu.joinToString("\n")).apply()
+                bevorzugt = neu[0]
+                ausnahmen.clear()
+                AufraeumService.gruppen = Aufraeumen.neuSortieren(AufraeumService.gruppen.orEmpty(), neu)
+                show()
+            }.show()
     }
 
     private fun betroffen(): List<File> =
@@ -248,6 +276,7 @@ class AufraeumActivity : Activity() {
             isChecked = intern
             setOnCheckedChangeListener { _, v -> intern = v; show() }
         }, 12)
+        if (stufe == 2 && letzterRang.size > 1) button("Bevorzugten Ordner wechseln", false, 14) { bevorzugtWechseln() }
         button("Bilder ansehen / Auswahl ändern", false, 14) { seite = 0; ansicht = "bilder"; show() }
         button("Nach „${Aufraeumen.ZIEL}“ verschieben", true) { verschiebenFragen() }
         button("Abbrechen, andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
