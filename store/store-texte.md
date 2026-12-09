@@ -4,25 +4,27 @@
 Handy-Umzug leicht gemacht: Daten, Fotos & Videos sichern, Duplikate aussortieren
 
 ## Langbeschreibung
-Android Umzug hilft dir, beim Wechsel auf ein neues Handy nichts zu vergessen.
+Android Umzug begleitet dich Schritt für Schritt beim Wechsel auf ein neues Handy, damit nichts vergessen wird.
 
-Du wählst aus, was mit soll, und die App packt alles in eine ZIP-Datei, die du auf dem neuen Gerät wieder einspielen kannst.
+Auf dem alten Handy wählst du per Kachel aus, was mit soll. Die App packt alles in eine ZIP-Datei. Auf dem neuen Handy spielst du sie wieder ein.
 
 Das kann die App:
-• Fotos, Videos und Dateien aus allen Ordnern auswählen und sichern
-• WhatsApp-Ordner einpacken
-• Kontakte exportieren
-• Duplikate finden und gezielt aussortieren
-• Speicher aufräumen: Markierte Dateien siehst du übersichtlich und entscheidest selbst, was gelöscht wird
-• Alles läuft auf deinem Gerät, die App sendet keine Daten ins Internet
+• Anleitung „So ziehst du um" und Checkliste (Banking, ELSTER, Zwei-Faktor-Apps und mehr)
+• WhatsApp und WhatsApp Business: Medien und Chat-Backups
+• Kontakte mit allen Nummern und Bezeichnungen, auf dem neuen Handy abgleichen
+• Fotos und Dateien aus dem Gerätespeicher, auch von SD-Karte oder anderen Ordnern
+• Kalender-Termine sichern und wiederherstellen
+• Anrufliste, Klingeltöne und Hintergrundbild
+• Einstellungsliste (Helligkeit, Lautstärken), Bluetooth-Geräte und App-Liste zum Nachschlagen
+• Eigene Notizen und Screenshots, zum Beispiel vom Startbildschirm
+• Duplikate bei Fotos und Videos finden und aussortieren
+• Große Dateien abwählen und Größe und Speicher vorab prüfen
+• Mehrere ZIP-Dateien, wenn die Daten groß sind, und „Nur neue Dateien seit dem letzten Export"
+• Vergleich: Was ist auf dem neuen Handy angekommen?
 
-So geht's:
-1. App öffnen und Zugriff erlauben
-2. Ordner und Daten auswählen
-3. ZIP-Datei erstellen
-4. Datei aufs neue Handy übertragen und dort ablegen
+Die Daten bleiben auf deinem Gerät. Gelöscht wird nichts ohne deine Bestätigung.
 
-Hinweis: Für den Zugriff auf alle Ordner braucht die App die Berechtigung „Zugriff auf alle Dateien". Ohne sie kann sie nur eingeschränkt arbeiten. Gelöscht wird nichts ohne deine Bestätigung.
+Hinweis: Für den Zugriff auf alle Ordner braucht die App die Berechtigung „Zugriff auf alle Dateien". Kontakte und Kalender brauchen die jeweilige Freigabe.
 
 Eine Idee von autoknigge.de
 
