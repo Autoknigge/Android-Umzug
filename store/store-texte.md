@@ -23,9 +23,11 @@ Das kann die App:
 • Mehrere ZIP-Dateien, wenn die Daten groß sind, und „Nur neue Dateien seit dem letzten Export"
 • Vergleich: Was ist auf dem neuen Handy angekommen?
 
-Die Daten bleiben auf deinem Gerät. Gelöscht wird nichts ohne deine Bestätigung.
+Deine Daten bleiben auf deinem Gerät. Die App zeigt Werbung (AdMob), die keine Daten aus Kontakten, Kalender, Anrufliste oder Dateien bekommt. Gelöscht wird nichts ohne deine Bestätigung.
 
 Hinweis: Für den Zugriff auf alle Ordner braucht die App die Berechtigung „Zugriff auf alle Dateien". Kontakte, Kalender und Anrufliste brauchen die jeweilige Freigabe. Die Anrufliste wird nur gesichert und zurückgespielt, wenn du es ausdrücklich wählst; sie wird mit einem eigenen Passwort verschlüsselt und nicht weitergegeben.
+
+Enthält Werbung.
 
 Eine Idee von autoknigge.de
 

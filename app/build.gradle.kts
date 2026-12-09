@@ -54,4 +54,5 @@ android {
 dependencies {
     // ZIP mit AES-Passwort
     implementation("net.lingala.zip4j:zip4j:2.11.5")
+    implementation("com.google.android.gms:play-services-ads:23.6.0") // AdMob inkl. Einwilligung (UMP)
 }

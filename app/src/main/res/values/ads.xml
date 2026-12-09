@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ad_app_id" translatable="false">ca-app-pub-7178658520690671~5826395832</string>
+    <string name="ad_banner_id" translatable="false">ca-app-pub-7178658520690671/5520816063</string>
+    <string name="ad_start_id" translatable="false">ca-app-pub-7178658520690671/1695579132</string>
+    <string name="ad_native_id" translatable="false">ca-app-pub-7178658520690671/9194795208</string>
+</resources>

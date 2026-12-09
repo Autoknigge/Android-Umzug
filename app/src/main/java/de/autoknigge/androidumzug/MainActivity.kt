@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private val poll = object : Runnable {
         override fun run() {
             if (::stopBtn.isInitialized) stopBtn.alpha = if (ExportService.running) 1f else 0.4f
+            if (::nativeBox.isInitialized) { if (ExportService.running) Ads.loadNative(this@MainActivity, nativeBox) else Ads.hideNative(nativeBox) }
             if (ExportService.running) {
                 status.text = ExportService.status
                 handler.postDelayed(this, 500)
@@ -74,12 +75,18 @@ class MainActivity : Activity() {
         handler.post(poll)
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        Ads.destroy()
+    }
+
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(poll)
     }
     private lateinit var status: TextView
     private lateinit var stopBtn: android.widget.Button
+    private lateinit var nativeBox: LinearLayout
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
@@ -148,6 +155,8 @@ class MainActivity : Activity() {
         }.apply { alpha = 0.4f }
         zeile.addView(stopBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = dp(10) })
         add(zeile)
+        nativeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
+        add(nativeBox, 28) // bewusst mit Abstand zum Stopp-Knopf
         section("Neues Handy")
         button("Kontakte abgleichen") { pickRestore() }
         button("Kalender wiederherstellen") { pickCalendar() }
@@ -162,6 +171,7 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
         }
+        button("Werbe-Einstellungen") { Ads.privacyOptions(this) }
         val foot = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             addView(web("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
@@ -173,6 +183,14 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             background = Ui.gradient()
             addView(box)
+        }
+        // Banner bleibt unten sichtbar; die Fensterränder gelten für das Ganze.
+        val adBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.BG_BOTTOM)
+            addView(scroll, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+            addView(adBox, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
             setOnApplyWindowInsetsListener { v, insets ->
                 @Suppress("DEPRECATION")
                 v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
@@ -180,7 +198,8 @@ class MainActivity : Activity() {
             }
         }
         window.decorView.setBackgroundColor(Ui.BG_TOP)
-        setContentView(scroll)
+        setContentView(root)
+        Ads.attach(this, adBox)
     }
 
     private fun kachel(colors: Ui.TileColors, title: TextView, sub: String) = LinearLayout(this).apply {
