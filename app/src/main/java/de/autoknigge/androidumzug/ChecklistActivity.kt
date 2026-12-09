@@ -31,6 +31,9 @@ class ChecklistActivity : Activity() {
         fun add(v: android.view.View, top: Int) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@ChecklistActivity, top) })
         add(Ui.header(this, "Checkliste", "Zum Abhaken", Ui.KOPF), 0)
+        add(Ui.text(this, "Wichtig: Das Abhaken ersetzt kein Sichern. Es ist nur deine Gedächtnisstütze und bleibt auf diesem Handy. " +
+            "Die App prüft nicht, ob ein Punkt wirklich erledigt ist, und es wird nichts gespeichert oder übertragen. " +
+            "Was mit auf das neue Handy soll, musst du selbst erledigen oder auf der Startseite per ZIP exportieren.", 14f, Ui.GOLD, false), 10)
         for (p in punkte) add(CheckBox(this).apply {
             text = p
             textSize = 15f
