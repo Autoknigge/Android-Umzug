@@ -26,9 +26,9 @@ object Anrufe {
     /** Mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben und Zahlen. */
     fun fehler(pw: String): String? = when {
         pw.length < 6 -> "Mindestens 6 Zeichen."
-        pw.none { it.isUpperCase() } -> "Bitte auch einen Großbuchstaben verwenden."
-        pw.none { it.isLowerCase() } -> "Bitte auch einen Kleinbuchstaben verwenden."
-        pw.none { it.isDigit() } -> "Bitte auch Zahlen verwenden."
+        pw.none { it.isUpperCase() } -> "Bitte auch mindestens einen Großbuchstaben verwenden."
+        pw.none { it.isLowerCase() } -> "Bitte auch mindestens einen Kleinbuchstaben verwenden."
+        pw.none { it.isDigit() } -> "Bitte auch mindestens eine Zahl verwenden."
         else -> null
     }
 
