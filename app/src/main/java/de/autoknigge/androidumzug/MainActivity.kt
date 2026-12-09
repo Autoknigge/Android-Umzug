@@ -362,7 +362,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 20), 0); addView(a); addView(b); addView(haken) }
         AlertDialog.Builder(this).setTitle("Passwort für die Anrufliste")
             .setMessage((if (error != null) "$error\n\n" else "") +
-                "Die Anrufliste wird nur mit eigenem Passwort gesichert (mindestens 6 Zeichen mit Groß- und Kleinbuchstaben und Zahlen). " +
+                "Die Anrufliste wird nur mit eigenem Passwort gesichert (mindestens 8 Zeichen mit Groß- und Kleinbuchstaben und Zahlen). " +
                 "Du brauchst es beim Zurückspielen. Ein vergessenes Passwort lässt sich nicht wiederherstellen.")
             .setView(box)
             .setPositiveButton("Weiter") { _, _ ->
