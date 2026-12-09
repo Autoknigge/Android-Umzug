@@ -13,13 +13,13 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.10"
     }
-    // "play": zum Veröffentlichen. "pro": mit Anrufliste und eigenen Notizen.
+    // "play": zum Veröffentlichen, inzwischen mit denselben Funktionen wie "pro" (Anrufliste, Notizen).
     flavorDimensions += "edition"
     productFlavors {
         create("play") {
             dimension = "edition"
             resValue("string", "app_name", "Android Umzug")
-            resValue("bool", "pro", "false")
+            resValue("bool", "pro", "true")
         }
         create("pro") {
             dimension = "edition"

@@ -17,7 +17,7 @@ Das kann die App:
 • Anrufliste (mit eigenem Passwort verschlüsselt, nur auf deinen Wunsch) sichern und auf dem neuen Handy wieder einspielen
 • Klingeltöne und Hintergrundbild
 • Einstellungsliste (Helligkeit, Lautstärken), Bluetooth-Geräte und App-Liste zum Nachschlagen
-• Eigene Notizen und Screenshots, zum Beispiel vom Startbildschirm
+• Eigene Notizen und Screenshots, zum Beispiel vom Startbildschirm, mit in die ZIP packen
 • Duplikate bei Fotos und Videos finden und aussortieren
 • Große Dateien abwählen und Größe und Speicher vorab prüfen
 • Mehrere ZIP-Dateien, wenn die Daten groß sind, und „Nur neue Dateien seit dem letzten Export"
