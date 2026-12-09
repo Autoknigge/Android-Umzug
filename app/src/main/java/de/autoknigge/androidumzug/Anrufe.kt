@@ -29,7 +29,20 @@ object Anrufe {
         pw.none { it.isUpperCase() } -> "Bitte auch mindestens einen Großbuchstaben verwenden."
         pw.none { it.isLowerCase() } -> "Bitte auch mindestens einen Kleinbuchstaben verwenden."
         pw.none { it.isDigit() } -> "Bitte auch mindestens eine Zahl verwenden."
+        schwach(pw) -> "Dieses Passwort ist zu leicht zu erraten. Bitte etwas Eigenes wählen."
         else -> null
+    }
+
+    private val HAEUFIG = setOf("passwort", "password", "kennwort", "geheim", "secret", "admin", "welcome", "willkommen",
+        "hallo", "test", "umzug", "android", "handy", "letmein", "iloveyou", "qwertz", "qwerty", "abcdef", "abcdefg", "asdfgh", "zxcvbn")
+    private val FOLGEN = listOf("1234", "2345", "3456", "4567", "5678", "6789", "0123", "abcd", "bcde", "cdef", "qwer", "wert", "asdf", "yxcv", "zxcv")
+
+    /** Offensichtlich erratbar: bekannte Wörter, Wiederholungen, Zahlen-/Tastenfolgen. */
+    private fun schwach(pw: String): Boolean {
+        val klein = pw.lowercase()
+        val wort = klein.filter { it.isLetter() }
+        return pw.toSet().size <= 2 || wort in HAEUFIG || FOLGEN.any { it in klein } ||
+            HAEUFIG.any { wort.startsWith(it) && wort.length <= it.length + 1 }
     }
 
     private fun key(pw: CharArray, salt: ByteArray): SecretKeySpec {

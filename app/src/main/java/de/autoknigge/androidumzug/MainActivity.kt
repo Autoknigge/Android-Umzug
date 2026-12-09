@@ -355,7 +355,8 @@ class MainActivity : Activity() {
     private fun askCallPassword(error: String? = null) {
         val a = passwordField().apply { hint = "Passwort (Groß-, Kleinbuchstaben, Zahlen)" }
         val b = passwordField().apply { hint = "Passwort wiederholen" }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 20), 0); addView(a); addView(b) }
+        val haken = android.widget.CheckBox(this).apply { text = "Ich weiß: Ein vergessenes Passwort lässt sich nicht wiederherstellen."; setTextColor(Ui.INK) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 20), 0); addView(a); addView(b); addView(haken) }
         AlertDialog.Builder(this).setTitle("Passwort für die Anrufliste")
             .setMessage((if (error != null) "$error\n\n" else "") +
                 "Die Anrufliste wird nur mit eigenem Passwort gesichert (mindestens 6 Zeichen mit Groß- und Kleinbuchstaben und Zahlen). " +
@@ -363,7 +364,7 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("Weiter") { _, _ ->
                 val p = a.text.toString()
-                val f = Anrufe.fehler(p) ?: if (p != b.text.toString()) "Die Eingaben stimmen nicht überein." else null
+                val f = Anrufe.fehler(p) ?: if (p != b.text.toString()) "Die Eingaben stimmen nicht überein." else if (!haken.isChecked) "Bitte den Hinweis zum vergessenen Passwort bestätigen." else null
                 if (f != null) askCallPassword(f) else { anrufPw = p.toCharArray(); askTarget() }
             }
             .setNegativeButton("Abbrechen", null).show()
