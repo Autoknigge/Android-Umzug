@@ -161,6 +161,7 @@ class MainActivity : Activity() {
         button("Kontakte abgleichen") { pickRestore() }
         button("Kalender wiederherstellen") { pickCalendar() }
         button("Anrufliste wiederherstellen") { pickCalls() }
+        button("Fotos & Dateien wiederherstellen") { pickFiles() }
         button("Töne & Hintergrund übernehmen") { pickDevice() }
         button("Vergleich: Was ist angekommen?") { pickCompare() }
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
@@ -457,6 +458,29 @@ class MainActivity : Activity() {
         if (need.all { granted(it) }) open(5) else requestPermissions(need, 5)
     }
 
+    private var rWa = false
+    private var rDat = true
+
+    private fun pickFiles() {
+        if (busy || !fileAccess()) return
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 20), 0) }
+        val dat = android.widget.CheckBox(this).apply { text = "Fotos, Videos und andere Dateien"; isChecked = true; setTextColor(Ui.INK) }
+        val wa = android.widget.CheckBox(this).apply { text = "WhatsApp-Ordner (nur wenn WhatsApp noch nicht eingerichtet ist)"; setTextColor(Ui.INK) }
+        box.addView(dat); box.addView(wa)
+        AlertDialog.Builder(this).setTitle("Was zurücklegen?")
+            .setMessage("Gleiche Dateien werden übersprungen, abweichende daneben gelegt „(aus Sicherung)“. Gelöscht oder überschrieben wird nichts. Bei mehreren ZIPs alle auf einmal auswählen.")
+            .setView(box)
+            .setPositiveButton("ZIP wählen") { _, _ ->
+                rDat = dat.isChecked
+                rWa = wa.isChecked
+                if (!rDat && !rWa) return@setPositiveButton
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 13)
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun pickCalls() {
         if (busy) return
         val need = arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
@@ -491,6 +515,14 @@ class MainActivity : Activity() {
             val app = applicationContext
             work("Termine werden eingetragen …") {
                 contentResolver.openInputStream(uri)!!.use { Zusatz.kalenderZurueck(app, it, pw) }
+            }
+        }
+        if (requestCode == 13) {
+            val clip = data.clipData
+            val zips = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+            askZipPassword("Fotos & Dateien wiederherstellen", "Bei mehreren ZIPs gilt dasselbe Passwort für alle.") { pw ->
+                val app = applicationContext
+                work("Dateien werden zurückgelegt …") { DateienZurueck.zurueck(app, zips, pw, rWa, rDat) { progress(it) } }
             }
         }
         if (requestCode == 12) askZipPassword("Anrufliste wiederherstellen", "Fehlende Anrufe kommen ins Anrufprotokoll. Vorhandenes bleibt.") { pw ->

@@ -22,7 +22,8 @@ object Anleitung {
             "Erst Quellen und Zielkonto wählen. Neue Kontakte werden angelegt, gleiche übersprungen, bei Unterschieden oder möglichen Doppelten wählst du selbst. Gelöscht wird nichts.\n" +
             "Zum Nachsehen: Kontakte/kontakte.csv.",
         "Fotos und Dateien" to
-            "ZIP entpacken und den Inhalt des Ordners Dateien in den Gerätespeicher kopieren.",
+            "Am einfachsten: Android Umzug auf dem neuen Handy → Fotos & Dateien wiederherstellen → ZIP wählen (bei mehreren ZIPs alle auf einmal). Es wird nichts überschrieben oder gelöscht.\n" +
+            "Von Hand geht es auch: ZIP entpacken und den Inhalt des Ordners Dateien in den Gerätespeicher kopieren.",
         "Töne und Hintergrund" to
             "Töne & Hintergrund übernehmen → ZIP wählen. Töne erst ab Android 10. Das Hintergrundbild ist nur dabei, wenn Android das Auslesen erlaubt hat.",
         "Wecker und Benachrichtigungen" to
