@@ -102,6 +102,9 @@ class MainActivity : Activity() {
         if (pro) add(Ui.button(this, "Notizen eintragen", false) {
             startActivity(Intent(this, NotesActivity::class.java))
         }, 10)
+        if (!pro) add(Ui.button(this, "📞 Anrufliste: warum nicht direkt?", false) {
+            message("Anrufliste sichern", ANRUFLISTE_HINWEIS)
+        }, 10)
         fun section(t: String) = add(Ui.text(this, t, 17f, Ui.GOLD, true), 18)
         fun button(t: String, primary: Boolean = false, action: () -> Unit) = add(Ui.button(this, t, primary) { if (!busy) action() })
         fun option(t: String, change: (Boolean) -> Unit) = add(android.widget.CheckBox(this).apply {
@@ -266,6 +269,15 @@ class MainActivity : Activity() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 6)
     }
+
+    private val ANRUFLISTE_HINWEIS = "Warum die App die Anrufliste nicht selbst sichert:\n" +
+        "Google erlaubt den Zugriff auf die Anrufliste nur Apps, die als Telefon- oder SMS-App dienen. " +
+        "Eine Umzugs-App gehört nicht dazu. Deshalb fragt Android Umzug diese Daten gar nicht erst ab.\n\n" +
+        "So sicherst du sie trotzdem selbst:\n" +
+        "1. Prüfe auf dem alten Handy in den Einstellungen unter „Sichern und Wiederherstellen“ (Hersteller-Cloud oder Google-Konto), ob die Anrufliste mitgesichert wird. Auf dem neuen Handy kommt sie bei der Einrichtung zurück.\n" +
+        "2. Oder nutze eine Backup-App, die den Anrufverlauf als Datei speichert, und lege die Datei in einen Ordner wie „Dokumente“.\n" +
+        "3. Wähle hier die Kachel „Fotos & Dateien“, dann wandert die Datei mit in die ZIP.\n\n" +
+        "Hinweis: Die Anrufliste ist nur für dich nützlich, wenn du alte Nummern nachschlagen willst. Die Kontakte sicherst du hier wie gewohnt."
 
     private fun message(title: String, text: String) {
         if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
