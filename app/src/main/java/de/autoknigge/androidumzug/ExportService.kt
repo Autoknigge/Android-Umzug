@@ -26,6 +26,7 @@ class ExportService : Service() {
     companion object {
         var job: ExportJob? = null
         @Volatile var running = false
+        @Volatile var abbruch = false
         @Volatile var status = ""
         @Volatile var result: String? = null
         private const val TEIL = 3_800_000_000L // unter der 4-GB-Grenze von FAT32
@@ -87,6 +88,7 @@ class ExportService : Service() {
         val app = applicationContext
         val report = Report()
         val teile = ArrayList<Teil>()
+        fun stopp() { if (abbruch) throw IllegalStateException("Export von dir gestoppt. Die unvollständigen ZIP-Dateien wurden gelöscht.") }
 
         fun neu(suffix: String): Teil {
             val uri = if (!j.mehrere) j.ziel else {
@@ -101,6 +103,7 @@ class ExportService : Service() {
             val daten = neu("Daten")
             val zip = daten.zip
             fun part(key: String, title: String, job: () -> Unit) {
+                stopp()
                 if (key !in j.chosen) return
                 progress("Exportiere $title …")
                 try { job() } catch (e: java.io.IOException) { throw e } catch (e: Exception) { report.error("$title: ${e.message}") }
@@ -132,6 +135,7 @@ class ExportService : Service() {
             val nummer = HashMap<String, Int>()
             var bytes = 0L
             for (e in liste) {
+                stopp()
                 // Erst öffnen: eine nicht lesbare Datei darf den Export nicht abbrechen.
                 val input = try { e.open() } catch (x: Exception) {
                     report.error(e.name)
@@ -173,6 +177,7 @@ class ExportService : Service() {
 
             // Kontrolle: jede ZIP vollständig zurücklesen (prüft die Prüfsummen)
             teile.forEachIndexed { i, t ->
+                stopp()
                 progress("Prüfe ZIP ${i + 1} von ${teile.size} …")
                 var n = 0
                 val buffer = ByteArray(65536)

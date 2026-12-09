@@ -167,6 +167,22 @@ object Ui {
         pressEffect(ctx, b)
     }
 
+    val RED_FACE = intArrayOf(Color.parseColor("#FF8F7E"), Color.parseColor("#E03A2B"), Color.parseColor("#7A140D"))
+
+    /** Kleiner roter 3D-Stopp-Knopf. */
+    fun stopButton(ctx: Context, label: String, onClick: () -> Unit): Button =
+        Button(ctx).apply {
+            text = label
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = tile3d(ctx, Color.parseColor("#5C0F0A"), RED_FACE, 14)
+            setPadding(dp(ctx, 10), dp(ctx, 14), dp(ctx, 12), dp(ctx, 20))
+            stateListAnimator = null
+            pressEffect(ctx, this)
+            setOnClickListener { onClick() }
+        }
+
     fun button(ctx: Context, label: String, primary: Boolean, onClick: () -> Unit): Button =
         Button(ctx).apply {
             text = label

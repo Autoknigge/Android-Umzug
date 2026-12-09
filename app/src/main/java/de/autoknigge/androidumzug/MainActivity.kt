@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() {
+            if (::stopBtn.isInitialized) stopBtn.alpha = if (ExportService.running) 1f else 0.4f
             if (ExportService.running) {
                 status.text = ExportService.status
                 handler.postDelayed(this, 500)
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(poll)
     }
     private lateinit var status: TextView
+    private lateinit var stopBtn: android.widget.Button
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
@@ -136,7 +138,16 @@ class MainActivity : Activity() {
         option("Nur neue Dateien seit dem letzten Export") { nurNeu = it }
         status = Ui.text(this, "Kacheln antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
         add(status, 8)
-        button("ZIP exportieren", true) { startExport() }
+        val zeile = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        zeile.addView(Ui.button(this, "ZIP exportieren", true) { if (!busy) startExport() }, LinearLayout.LayoutParams(0, Ui.WRAP, 3f))
+        stopBtn = Ui.stopButton(this, "■ Stopp") {
+            if (ExportService.running) AlertDialog.Builder(this).setTitle("Export stoppen?")
+                .setMessage("Die unvollständige ZIP wird gelöscht. Du kannst danach neu starten.")
+                .setPositiveButton("Stoppen") { _, _ -> ExportService.abbruch = true; status.text = "Wird gestoppt …" }
+                .setNegativeButton("Weiter exportieren", null).show()
+        }.apply { alpha = 0.4f }
+        zeile.addView(stopBtn, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = dp(10) })
+        add(zeile)
         section("Neues Handy")
         button("Kontakte abgleichen") { pickRestore() }
         button("Kalender wiederherstellen") { pickCalendar() }
@@ -521,6 +532,7 @@ class MainActivity : Activity() {
         val chosen = items.filter { it.on }.map { it.key }.toSet()
         ExportService.job = ExportJob(uri, viele, password, chosen, nurNeu, stamp(), if ("anrufe" in chosen) anrufPw else null)
         anrufPw = null
+        ExportService.abbruch = false
         ExportService.running = true
         ExportService.result = null
         ExportService.status = "Export startet …"
