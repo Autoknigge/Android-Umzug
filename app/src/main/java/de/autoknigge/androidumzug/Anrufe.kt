@@ -23,10 +23,11 @@ object Anrufe {
     private const val KOPF = "AUC1"
     private const val RUNDEN = 150_000
 
-    /** Mindestens 6 Zeichen, mit Buchstaben und Zahlen. */
+    /** Mindestens 6 Zeichen, mit Groß- und Kleinbuchstaben und Zahlen. */
     fun fehler(pw: String): String? = when {
         pw.length < 6 -> "Mindestens 6 Zeichen."
-        pw.none { it.isLetter() } -> "Bitte auch Buchstaben verwenden."
+        pw.none { it.isUpperCase() } -> "Bitte auch einen Großbuchstaben verwenden."
+        pw.none { it.isLowerCase() } -> "Bitte auch einen Kleinbuchstaben verwenden."
         pw.none { it.isDigit() } -> "Bitte auch Zahlen verwenden."
         else -> null
     }
