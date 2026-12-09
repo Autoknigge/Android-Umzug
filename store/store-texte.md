@@ -14,7 +14,8 @@ Das kann die App:
 • Kontakte mit allen Nummern und Bezeichnungen, auf dem neuen Handy abgleichen
 • Fotos und Dateien aus dem Gerätespeicher, auch von SD-Karte oder anderen Ordnern
 • Kalender-Termine sichern und wiederherstellen
-• Anrufliste, Klingeltöne und Hintergrundbild
+• Anrufliste (mit eigenem Passwort verschlüsselt, nur auf deinen Wunsch) sichern und auf dem neuen Handy wieder einspielen
+• Klingeltöne und Hintergrundbild
 • Einstellungsliste (Helligkeit, Lautstärken), Bluetooth-Geräte und App-Liste zum Nachschlagen
 • Eigene Notizen und Screenshots, zum Beispiel vom Startbildschirm
 • Duplikate bei Fotos und Videos finden und aussortieren
@@ -24,7 +25,7 @@ Das kann die App:
 
 Die Daten bleiben auf deinem Gerät. Gelöscht wird nichts ohne deine Bestätigung.
 
-Hinweis: Für den Zugriff auf alle Ordner braucht die App die Berechtigung „Zugriff auf alle Dateien". Kontakte und Kalender brauchen die jeweilige Freigabe.
+Hinweis: Für den Zugriff auf alle Ordner braucht die App die Berechtigung „Zugriff auf alle Dateien". Kontakte, Kalender und Anrufliste brauchen die jeweilige Freigabe. Die Anrufliste wird nur gesichert und zurückgespielt, wenn du es ausdrücklich wählst; sie wird mit einem eigenen Passwort verschlüsselt und nicht weitergegeben.
 
 Eine Idee von autoknigge.de
 

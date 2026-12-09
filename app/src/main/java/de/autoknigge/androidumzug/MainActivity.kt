@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", listOf(Manifest.permission.READ_CONTACTS)),
         Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", files = true),
         Item("kalender", "📅 Kalender", "Termine", listOf(Manifest.permission.READ_CALENDAR)),
-        if (!pro) null else Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe", listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe, mit eigenem Passwort", listOf(Manifest.permission.READ_CALL_LOG), on = false),
         Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal"),
         Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt"),
         Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen"),
@@ -102,9 +102,6 @@ class MainActivity : Activity() {
         if (pro) add(Ui.button(this, "Notizen eintragen", false) {
             startActivity(Intent(this, NotesActivity::class.java))
         }, 10)
-        if (!pro) add(Ui.button(this, "📞 Anrufliste: warum nicht direkt?", false) {
-            message("Anrufliste sichern", ANRUFLISTE_HINWEIS)
-        }, 10)
         fun section(t: String) = add(Ui.text(this, t, 17f, Ui.GOLD, true), 18)
         fun button(t: String, primary: Boolean = false, action: () -> Unit) = add(Ui.button(this, t, primary) { if (!busy) action() })
         fun option(t: String, change: (Boolean) -> Unit) = add(android.widget.CheckBox(this).apply {
@@ -140,6 +137,7 @@ class MainActivity : Activity() {
         section("Neues Handy")
         button("Kontakte abgleichen") { pickRestore() }
         button("Kalender wiederherstellen") { pickCalendar() }
+        button("Anrufliste wiederherstellen") { pickCalls() }
         button("Töne & Hintergrund übernehmen") { pickDevice() }
         button("Vergleich: Was ist angekommen?") { pickCompare() }
         add(Ui.text(this, "Nicht möglich: E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.", 12f, Ui.MUTED, false), 10)
@@ -270,15 +268,6 @@ class MainActivity : Activity() {
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 6)
     }
 
-    private val ANRUFLISTE_HINWEIS = "Warum die App die Anrufliste nicht selbst sichert:\n" +
-        "Google erlaubt den Zugriff auf die Anrufliste nur Apps, die als Telefon- oder SMS-App dienen. " +
-        "Eine Umzugs-App gehört nicht dazu. Deshalb fragt Android Umzug diese Daten gar nicht erst ab.\n\n" +
-        "So sicherst du sie trotzdem selbst:\n" +
-        "1. Prüfe auf dem alten Handy in den Einstellungen unter „Sichern und Wiederherstellen“ (Hersteller-Cloud oder Google-Konto), ob die Anrufliste mitgesichert wird. Auf dem neuen Handy kommt sie bei der Einrichtung zurück.\n" +
-        "2. Oder nutze eine Backup-App, die den Anrufverlauf als Datei speichert, und lege die Datei in einen Ordner wie „Dokumente“.\n" +
-        "3. Wähle hier die Kachel „Fotos & Dateien“, dann wandert die Datei mit in die ZIP.\n\n" +
-        "Hinweis: Die Anrufliste ist nur für dich nützlich, wenn du alte Nummern nachschlagen willst. Die Kontakte sicherst du hier wie gewohnt."
-
     private fun message(title: String, text: String) {
         if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
     }
@@ -325,6 +314,11 @@ class MainActivity : Activity() {
             askTarget()
             return
         }
+        if (requestCode == 11) {
+            if (granted(Manifest.permission.READ_CALL_LOG) && granted(Manifest.permission.WRITE_CALL_LOG)) open(12)
+            else message("Keine Berechtigung", "Ohne Zugriff auf die Anrufliste ist keine Wiederherstellung möglich.")
+            return
+        }
         if (requestCode == 5) {
             if (granted(Manifest.permission.READ_CALENDAR) && granted(Manifest.permission.WRITE_CALENDAR)) open(5)
             else message("Keine Berechtigung", "Ohne Kalender-Zugriff ist keine Wiederherstellung möglich.")
@@ -355,7 +349,28 @@ class MainActivity : Activity() {
         } else askTarget()
     }
 
+    private var anrufPw: CharArray? = null
+
+    /** Pflicht bei gewählter Anrufliste: eigenes Passwort, zweimal eingeben. */
+    private fun askCallPassword(error: String? = null) {
+        val a = passwordField().apply { hint = "Passwort (Buchstaben und Zahlen)" }
+        val b = passwordField().apply { hint = "Passwort wiederholen" }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@MainActivity, 20), Ui.dp(this@MainActivity, 8), Ui.dp(this@MainActivity, 20), 0); addView(a); addView(b) }
+        AlertDialog.Builder(this).setTitle("Passwort für die Anrufliste")
+            .setMessage((if (error != null) "$error\n\n" else "") +
+                "Die Anrufliste wird nur mit eigenem Passwort gesichert (mindestens 6 Zeichen, Buchstaben und Zahlen). " +
+                "Du brauchst es beim Zurückspielen. Ein vergessenes Passwort lässt sich nicht wiederherstellen.")
+            .setView(box)
+            .setPositiveButton("Weiter") { _, _ ->
+                val p = a.text.toString()
+                val f = Anrufe.fehler(p) ?: if (p != b.text.toString()) "Die Eingaben stimmen nicht überein." else null
+                if (f != null) askCallPassword(f) else { anrufPw = p.toCharArray(); askTarget() }
+            }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
     private fun askTarget() {
+        if (items.any { it.on && it.key == "anrufe" } && anrufPw == null) return askCallPassword()
         val field = passwordField()
         AlertDialog.Builder(this).setTitle("ZIP-Passwort (empfohlen)")
             .setMessage("Leer lassen = ohne Schutz. Ein vergessenes Passwort lässt sich nicht wiederherstellen. Zum Öffnen am PC z. B. 7-Zip verwenden.")
@@ -408,6 +423,12 @@ class MainActivity : Activity() {
         if (need.all { granted(it) }) open(5) else requestPermissions(need, 5)
     }
 
+    private fun pickCalls() {
+        if (busy) return
+        val need = arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG)
+        if (need.all { granted(it) }) open(12) else requestPermissions(need, 11)
+    }
+
     private fun openZip() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2)
@@ -437,6 +458,18 @@ class MainActivity : Activity() {
             work("Termine werden eingetragen …") {
                 contentResolver.openInputStream(uri)!!.use { Zusatz.kalenderZurueck(app, it, pw) }
             }
+        }
+        if (requestCode == 12) askZipPassword("Anrufliste wiederherstellen", "Fehlende Anrufe kommen ins Anrufprotokoll. Vorhandenes bleibt.") { pw ->
+            val field = passwordField().apply { hint = "Passwort der Anrufliste" }
+            AlertDialog.Builder(this).setTitle("Passwort der Anrufliste").setMessage("Das Passwort, das du beim Sichern für die Anrufliste festgelegt hast.").setView(field)
+                .setPositiveButton("Zurückspielen") { _, _ ->
+                    val cp = field.text.toString().toCharArray()
+                    val app = applicationContext
+                    work("Anrufe werden eingetragen …") {
+                        contentResolver.openInputStream(uri)!!.use { Anrufe.zurueck(app, it, pw, cp) }
+                    }
+                }
+                .setNegativeButton("Abbrechen", null).show()
         }
         if (requestCode == 2) askZipPassword("Kontakte abgleichen", "Zuerst wird nur verglichen.") { pw ->
             val app = applicationContext
@@ -482,7 +515,8 @@ class MainActivity : Activity() {
 
     private fun export(uri: Uri, viele: Boolean) {
         val chosen = items.filter { it.on }.map { it.key }.toSet()
-        ExportService.job = ExportJob(uri, viele, password, chosen, nurNeu, stamp())
+        ExportService.job = ExportJob(uri, viele, password, chosen, nurNeu, stamp(), if ("anrufe" in chosen) anrufPw else null)
+        anrufPw = null
         ExportService.running = true
         ExportService.result = null
         ExportService.status = "Export startet …"

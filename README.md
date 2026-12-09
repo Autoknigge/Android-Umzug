@@ -5,4 +5,4 @@ Ohne Werbung, ohne Internet-Berechtigung. Ab Android 8. Paket: `de.autoknigge.an
 
 Nicht möglich (von Android gesperrt): E-Mail-Einstellungen, Passwörter, Startbildschirm, interne App-Daten.
 
-Ausgaben: Android Umzug (Play) und Android Umzug Pro (zusätzlich Anrufliste und Notizen). Kein SMS-Zugriff.
+Ausgaben: Android Umzug (Play, mit Anrufliste unter eigenem Passwort) und Android Umzug Pro (zusätzlich Notizen). Kein SMS-Zugriff.

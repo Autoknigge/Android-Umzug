@@ -18,7 +18,8 @@ import java.io.File
 
 class ExportJob(
     val ziel: Uri, val mehrere: Boolean, val password: CharArray?,
-    val chosen: Set<String>, val nurNeu: Boolean, val stempel: String
+    val chosen: Set<String>, val nurNeu: Boolean, val stempel: String,
+    val anrufPw: CharArray? = null
 )
 
 class ExportService : Service() {
@@ -106,7 +107,7 @@ class ExportService : Service() {
             }
             part("kontakte", "Kontakte") { Daten.contacts(app, zip, report) }
             part("kalender", "Kalender") { Daten.calendar(app, zip, report) }
-            part("anrufe", "Anrufliste") { Daten.calls(app, zip, report) }
+            part("anrufe", "Anrufliste") { Anrufe.sichern(app, zip, report, j.anrufPw) }
             part("toene", "Klingeltöne") { Geraet.toene(app, zip, report) }
             part("hintergrund", "Hintergrundbild") { Geraet.hintergrund(app, zip, report) }
             part("einstellungen", "Einstellungen") { Geraet.einstellungen(app, zip, report) }

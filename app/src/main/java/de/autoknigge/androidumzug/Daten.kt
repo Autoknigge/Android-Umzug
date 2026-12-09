@@ -6,7 +6,6 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.provider.CalendarContract
-import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds as K
 import android.provider.ContactsContract.Data
@@ -192,9 +191,6 @@ object Daten {
         table(c, zip, report, CalendarContract.Reminders.CONTENT_URI, "Kalender/erinnerungen.json", "Erinnerungen")
         Zusatz.kalenderKonten(c, report)
     }
-
-    fun calls(c: Context, zip: Zip, report: Report) =
-        table(c, zip, report, CallLog.Calls.CONTENT_URI, "Anrufe/anrufliste.json", "Anrufe")
 
     private fun herkunft(c: Context, pkg: String, flags: Int): String {
         val link = "https://play.google.com/store/apps/details?id=$pkg"
