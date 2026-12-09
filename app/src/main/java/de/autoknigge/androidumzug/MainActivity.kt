@@ -110,23 +110,26 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> change(v) }
         })
         section("Aufräumen (auch ohne Umzug)")
-        button("🧹 Duplikate aufräumen") {
+        button("🧹 Duplikate auf dem Handy aussortieren") {
             if (fileAccess()) {
                 if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
                 } else startActivity(Intent(this, AufraeumActivity::class.java))
             }
         }
-        button("🗂 Aussortiert verwalten") {
+        add(Ui.text(this, "Verschiebt doppelte Fotos und Videos auf dem Handy in den Ordner „Aussortiert“.", 12f, Ui.MUTED, false), 0)
+        button("🗂 Aussortiertes ansehen und zurücklegen") {
             if (fileAccess()) startActivity(Intent(this, AussortiertActivity::class.java))
         }
+        add(Ui.text(this, "Aussortiertes zurück an den alten Platz legen oder endgültig löschen.", 12f, Ui.MUTED, false), 0)
+        button("📦 Duplikate nicht mit exportieren") { duplicates() }
+        add(Ui.text(this, "Gilt nur für den nächsten Export: Doppelte kommen nicht in die ZIP. Auf dem Handy bleibt alles, wie es ist.", 12f, Ui.MUTED, false), 0)
         section("Vorbereiten")
         button("SD-Karte / Ordner hinzufügen") {
             @Suppress("DEPRECATION")
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 4)
         }
         button("Größe & Speicher prüfen") { sizes() }
-        button("Foto-/Video-Duplikate auswählen") { duplicates() }
         button("Große Dateien abwählen") { bigFiles() }
         section("Exportieren (altes Handy)")
         option("Mehrere ZIPs in einen Ordner (je max. ca. 3,8 GB)") { mehrere = it }
