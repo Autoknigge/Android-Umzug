@@ -540,7 +540,23 @@ class MainActivity : Activity() {
             val zips = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
             askZipPassword("Fotos & Dateien wiederherstellen", "Bei mehreren ZIPs gilt dasselbe Passwort für alle.") { pw ->
                 val app = applicationContext
-                fun los(baum: Baum?, baumWa: Baum?) = work("Dateien werden zurückgelegt …") { DateienZurueck.zurueck(app, zips, pw, rWa, rDat, baum, baumWa) { progress(it) } }
+                fun lauf(baum: Baum?, baumWa: Baum?, skip: Boolean) = work("Dateien werden zurückgelegt …") { DateienZurueck.zurueck(app, zips, pw, rWa, rDat, baum, baumWa, skip) { progress(it) } }
+                fun los(baum: Baum?, baumWa: Baum?) {
+                    var v: DateienZurueck.Vorab? = null
+                    work("Prüfe, was schon auf dem Handy liegt …", {
+                        val r = v
+                        if (r == null || r.schonAnderswo == 0) lauf(baum, baumWa, false)
+                        else AlertDialog.Builder(this).setTitle("Schon vorhanden?")
+                            .setMessage("${r.schonAnderswo} von ${r.neu} Dateien, die hier noch fehlen, gibt es mit gleichem Namen und gleicher Größe schon an anderer Stelle auf diesem Handy, zum Beispiel:\n\n" +
+                                r.beispiele.joinToString("\n") { "• $it" } + "\n\nDiese überspringen? Sonst werden sie trotzdem zurückgelegt.")
+                            .setPositiveButton("Überspringen") { _, _ -> lauf(baum, baumWa, true) }
+                            .setNegativeButton("Trotzdem zurücklegen") { _, _ -> lauf(baum, baumWa, false) }
+                            .setNeutralButton("Abbrechen", null).show()
+                    }) {
+                        v = DateienZurueck.vorab(app, zips, pw, rWa, rDat, baum, baumWa)
+                        ""
+                    }
+                }
                 val b = Baeume.restore
                 val w = Baeume.restoreWa
                 fun zeigen(baum: Baum, weiter: () -> Unit) {
