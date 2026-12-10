@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen"),
         Item("bluetooth", "🔵 Bluetooth-Geräte", "Namensliste zum Neukoppeln",
             if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()),
-        Item("apps", "📱 App-Liste", "Nur Namen, keine App-Daten"),
+        Item("apps", "📱 App-Liste", "Namen mit Download-Link, keine App-Daten"),
         if (!pro) null else Item("notizen", "📝 Notizen & Screenshots", "Startbildschirm, Ordner, Einstellungen")
     ) }
 
