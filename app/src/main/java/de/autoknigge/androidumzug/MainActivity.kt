@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -631,7 +632,46 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    /** Freier Platz auf dem Speicher, auf dem das Ziel liegt; null = unbekannt. */
+    private fun freierPlatz(uri: Uri, viele: Boolean): Long? = try {
+        val id = if (viele) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri)
+        val vol = id.substringBefore(':')
+        if (vol == "primary") android.os.StatFs(Dateien.basis().path).availableBytes
+        else {
+            val sm = getSystemService(STORAGE_SERVICE) as android.os.storage.StorageManager
+            val dir = if (Build.VERSION.SDK_INT >= 30) sm.storageVolumes.firstOrNull { it.uuid.equals(vol, true) }?.directory else null
+            dir?.let { android.os.StatFs(it.path).availableBytes }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Prüft vor dem Start, ob das Ziel genug Platz hat, und warnt sonst. */
     private fun export(uri: Uri, viele: Boolean) {
+        val chosen = items.filter { it.on }.map { it.key }.toSet()
+        val app = applicationContext
+        var noetig = 0L
+        var frei: Long? = null
+        work("Platz wird geprüft …", {
+            val f = frei
+            if (f == null || noetig <= f * 0.95) exportStart(uri, viele)
+            else AlertDialog.Builder(this).setTitle("Zu wenig Platz?")
+                .setMessage("Gesichert werden bis zu ${Dateien.gb(noetig)}, auf dem Ziel sind nur ${Dateien.gb(f)} frei. Fotos und Videos lassen sich in der ZIP kaum verkleinern.\n\n" +
+                    "Besser: einen Speicher mit mehr Platz als Ziel wählen oder weniger Ordner auswählen.")
+                .setPositiveButton("Abbrechen", null)
+                .setNegativeButton("Trotzdem starten") { _, _ -> exportStart(uri, viele) }
+                .show()
+        }) {
+            frei = freierPlatz(uri, viele)
+            if (frei != null) {
+                val list = Dateien.sammeln(app, "whatsapp" in chosen, "dateien" in chosen, null, filter = true)
+                noetig = list.filter { it.name !in Auswahl.ausgeschlossen }.sumOf { it.size }
+            }
+            ""
+        }
+    }
+
+    private fun exportStart(uri: Uri, viele: Boolean) {
         val chosen = items.filter { it.on }.map { it.key }.toSet()
         ExportService.job = ExportJob(uri, viele, password, chosen, nurNeu, stamp(), if ("anrufe" in chosen) anrufPw else null)
         anrufPw = null
