@@ -115,8 +115,14 @@ class OrdnerAuswahlActivity : Activity() {
         val b = baum ?: return
         box.removeAllViews()
         val w = b.wurzel
-        if (w.eigeneAnzahl > 0) zeile(b, w, 0, "Dateien direkt im Hauptordner")
-        w.kinder.values.forEach { baumZeilen(b, it, 0) }
+        // Ketten aus lauter Ordnern mit nur einem Unterordner (z. B. Android/media/com.whatsapp) überspringen
+        var start = w
+        while (start.eigeneAnzahl == 0 && start.kinder.size == 1) start = start.kinder.values.first()
+        if (start !== w) box.addView(Ui.text(this, "Ordner: ${start.pfad}", 13f, Ui.MUTED, false),
+            LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(this@OrdnerAuswahlActivity, 6) })
+        if (start === w && w.eigeneAnzahl > 0) zeile(b, w, 0, "Dateien direkt im Hauptordner")
+        if (start !== w && start.eigeneAnzahl > 0) zeile(b, start, 0, "Dateien direkt in diesem Ordner")
+        start.kinder.values.forEach { baumZeilen(b, it, 0) }
         val (n, bytes) = b.gewaehlt()
         summe.text = "Gewählt: $n von ${b.wurzel.anzahl} Dateien (${Dateien.gb(bytes)})"
     }
@@ -139,7 +145,7 @@ class OrdnerAuswahlActivity : Activity() {
         }
         row.addView(pfeil, LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 44)))
         val wurz = k.pfad.isEmpty()
-        val teil = if (!wurz && an(b, k) && b.teilweise(k)) "  · teils" else ""
+        val teil = if (!wurz && ((an(b, k) && b.teilweise(k)) || (!an(b, k) && b.irgendeinAn(k)))) "  · teils gewählt" else ""
         val cb = CheckBox(this).apply {
             text = if (wurz) "$name\n${k.eigeneAnzahl} Dateien, ${Dateien.gb(k.eigeneBytes)}"
                 else "$name\n${k.anzahl} Dateien, ${Dateien.gb(k.bytes)}$teil"
