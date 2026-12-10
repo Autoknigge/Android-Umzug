@@ -28,13 +28,13 @@ object DateienZurueck {
 
     /** Schlüssel für den Ordnerbaum: Pfad ohne "Dateien/"; null = nicht im Baum (WhatsApp, Sonstiges). */
     private fun schluessel(name: String): String? = when {
-        name.startsWith("Dateien/") -> name.removePrefix("Dateien/").takeUnless { istWhatsapp(it) }
+        name.startsWith("Dateien/") -> name.removePrefix("Dateien/")
         name.startsWith("Weitere_Ordner/") -> name
         else -> null
     }
 
     /** Liest nur die Dateiliste der ZIP(s) für die Ordnerauswahl (ohne WhatsApp). */
-    fun liste(c: Context, zips: List<Uri>, password: CharArray?): List<Pair<String, Long>> {
+    fun liste(c: Context, zips: List<Uri>, password: CharArray?): Pair<List<Pair<String, Long>>, List<Pair<String, Long>>> {
         val out = ArrayList<Pair<String, Long>>()
         for (uri in zips) {
             val teil = ArrayList<Pair<String, Long>>()
@@ -58,10 +58,11 @@ object DateienZurueck {
             }
             out.addAll(teil)
         }
-        return out
+        val (wa, rest) = out.partition { istWhatsapp(it.first) }
+        return rest to wa
     }
 
-    fun zurueck(c: Context, zips: List<Uri>, password: CharArray?, mitWhatsapp: Boolean, mitDateien: Boolean, baum: Baum?, progress: (String) -> Unit): String {
+    fun zurueck(c: Context, zips: List<Uri>, password: CharArray?, mitWhatsapp: Boolean, mitDateien: Boolean, baum: Baum?, baumWa: Baum?, progress: (String) -> Unit): String {
         val basis = Dateien.basis().canonicalFile
         var neu = 0
         var gleich = 0
@@ -82,9 +83,10 @@ object DateienZurueck {
                     }
                     val wa = name.startsWith("Dateien/") && istWhatsapp(rel)
                     if (wa && !mitWhatsapp || !wa && !mitDateien) { uebersprungen++; continue }
-                    if (!wa && baum != null) {
+                    val bm = if (wa) baumWa else baum
+                    if (bm != null) {
                         val key = schluessel(name)
-                        if (key != null && !baum.an(baum.ordnerVon(key))) { uebersprungen++; continue }
+                        if (key != null && !bm.an(bm.ordnerVon(key))) { uebersprungen++; continue }
                     }
                     // Pfad prüfen: nichts außerhalb des Gerätespeichers schreiben
                     val ziel = File(basis, rel).canonicalFile

@@ -231,23 +231,23 @@ class MainActivity : Activity() {
         show()
         tile.setOnClickListener {
             if (busy) return@setOnClickListener
-            if (item.key == "dateien") ordnerWaehlen(item) { show() } else { item.on = !item.on; show() }
+            if (item.key == "dateien") ordnerWaehlen(item, Baeume.export, false) { show() }
+            else if (item.key == "whatsapp") ordnerWaehlen(item, Baeume.whatsapp, true) { show() } else { item.on = !item.on; show() }
         }
         return tile
     }
 
     /** Kachel „Fotos & Dateien“: Ordner (mit Unterordnern) zum Sichern auswählen. */
-    private fun ordnerWaehlen(item: Item, done: () -> Unit) {
+    private fun ordnerWaehlen(item: Item, b: Baum, wa: Boolean, done: () -> Unit) {
         if (!fileAccess()) return
         val app = applicationContext
-        val b = Baeume.export
         work("Ordner werden gelesen …", {
             b.abschluss = { item.on = b.irgendeinAn(); done() }
             Baeume.aktiv = b
             startActivity(Intent(this, OrdnerAuswahlActivity::class.java))
         }) {
-            val liste = Dateien.sammeln(app, false, true, null)
-                .filter { it.gruppe == "dateien" }.map { it.name.removePrefix("Dateien/") to it.size }
+            val liste = Dateien.sammeln(app, wa, !wa, null)
+                .filter { it.gruppe == (if (wa) "whatsapp" else "dateien") }.map { it.name.removePrefix("Dateien/") to it.size }
             b.bauen(liste)
             ""
         }
@@ -542,20 +542,24 @@ class MainActivity : Activity() {
             val zips = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
             askZipPassword("Fotos & Dateien wiederherstellen", "Bei mehreren ZIPs gilt dasselbe Passwort für alle.") { pw ->
                 val app = applicationContext
-                fun los(baum: Baum?) = work("Dateien werden zurückgelegt …") { DateienZurueck.zurueck(app, zips, pw, rWa, rDat, baum) { progress(it) } }
-                if (!rDat) los(null) else {
-                    val b = Baeume.restore
-                    work("ZIP wird gelesen …", {
-                        if (b.wurzel.anzahl == 0) los(null) else {
-                            b.abschluss = { los(b) }
-                            Baeume.aktiv = b
-                            startActivity(Intent(this, OrdnerAuswahlActivity::class.java))
-                        }
-                    }) {
-                        b.aus.clear()
-                        b.bauen(DateienZurueck.liste(app, zips, pw))
-                        ""
-                    }
+                fun los(baum: Baum?, baumWa: Baum?) = work("Dateien werden zurückgelegt …") { DateienZurueck.zurueck(app, zips, pw, rWa, rDat, baum, baumWa) { progress(it) } }
+                val b = Baeume.restore
+                val w = Baeume.restoreWa
+                fun zeigen(baum: Baum, weiter: () -> Unit) {
+                    baum.abschluss = weiter
+                    Baeume.aktiv = baum
+                    startActivity(Intent(this, OrdnerAuswahlActivity::class.java))
+                }
+                work("ZIP wird gelesen …", {
+                    fun schritt2() { if (rWa && w.wurzel.anzahl > 0) zeigen(w) { los(if (rDat) b else null, w) } else los(if (rDat) b else null, null) }
+                    if (rDat && b.wurzel.anzahl > 0) zeigen(b) { schritt2() } else schritt2()
+                }) {
+                    b.aus.clear()
+                    w.aus.clear()
+                    val (d, wl) = DateienZurueck.liste(app, zips, pw)
+                    b.bauen(d)
+                    w.bauen(wl)
+                    ""
                 }
             }
         }

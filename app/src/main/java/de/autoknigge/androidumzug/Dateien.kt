@@ -98,10 +98,14 @@ object Dateien {
                 report?.error("Zusätzlicher Ordner ${i + 1}: ${e.message}")
             }
         }
-        if (filter && Baeume.export.aus.isNotEmpty()) {
+        if (filter && (Baeume.export.aus.isNotEmpty() || Baeume.whatsapp.aus.isNotEmpty())) {
             val b = Baeume.export
+            val w = Baeume.whatsapp
             val vorher = out.size
-            out.removeAll { it.gruppe == "dateien" && !b.an(b.ordnerVon(it.name.removePrefix("Dateien/"))) }
+            out.removeAll {
+                val o = b.ordnerVon(it.name.removePrefix("Dateien/"))
+                (it.gruppe == "dateien" && !b.an(o)) || (it.gruppe == "whatsapp" && !w.an(o))
+            }
             if (out.size < vorher) report?.add("In der Ordnerauswahl abgewählt: ${vorher - out.size} Dateien")
         }
         return out

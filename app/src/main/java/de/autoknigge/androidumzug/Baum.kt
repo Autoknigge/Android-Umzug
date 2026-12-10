@@ -21,6 +21,8 @@ class Baum(val titel: String, val unter: String) {
     var wurzel = Knoten("", "")
     val aus = HashSet<String>()
     var abschluss: () -> Unit = {}
+    /** Ordner, die immer dabei sein müssen (nicht abwählbar). */
+    var fest: (String) -> Boolean = { false }
 
     /** Dateipfade (mit '/') samt Größe. */
     fun bauen(dateien: List<Pair<String, Long>>) {
@@ -45,11 +47,11 @@ class Baum(val titel: String, val unter: String) {
         for (c in k.kinder.values) { summe(c); k.bytes += c.bytes; k.anzahl += c.anzahl }
     }
 
-    fun an(ordner: String) = ordner !in aus
+    fun an(ordner: String) = fest(ordner) || ordner !in aus
     fun ordnerVon(pfad: String) = pfad.substringBeforeLast('/', "")
 
     fun setze(k: Knoten, an: Boolean) {
-        if (an) aus.remove(k.pfad) else aus.add(k.pfad)
+        if (an || fest(k.pfad)) aus.remove(k.pfad) else aus.add(k.pfad)
         k.kinder.values.forEach { setze(it, an) }
     }
 
@@ -70,6 +72,9 @@ class Baum(val titel: String, val unter: String) {
 object Baeume {
     val export = Baum("Welche Ordner sichern?", "Abgehakte Ordner kommen in die ZIP.")
     val restore = Baum("Welche Ordner zurücklegen?", "Abgehakte Ordner werden aus der ZIP zurückgelegt.")
+    private fun waFest(o: String) = o.split('/').any { it.equals("Databases", true) || it.equals("Backups", true) }
+    val whatsapp = Baum("WhatsApp: Welche Ordner sichern?", "Chat-Backups sind immer dabei, sonst gehen die Chats verloren.").also { it.fest = { o -> waFest(o) } }
+    val restoreWa = Baum("WhatsApp: Welche Ordner zurücklegen?", "Chat-Backups sind immer dabei.").also { it.fest = { o -> waFest(o) } }
     var aktiv: Baum? = null
 }
 
@@ -137,6 +142,7 @@ class OrdnerAuswahlActivity : Activity() {
                 else "$name\n${k.anzahl} Dateien, ${Dateien.gb(k.bytes)}$teil"
             setTextColor(Ui.INK)
             isChecked = b.an(k.pfad)
+            if (b.fest(k.pfad)) { isEnabled = false; text = "${text}  · immer dabei" }
             setOnClickListener {
                 if (k.pfad.isEmpty()) { if (isChecked) b.aus.remove("") else b.aus.add("") } else b.setze(k, isChecked)
                 zeigen()
