@@ -131,7 +131,12 @@ class AufraeumActivity : Activity() {
         }
         button("📁 Doppelte im selben Ordner", true) { stufe = 1; ansicht = "ordner"; show() }
         button("🔀 Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
-        button("🛡 Ordner schützen (nie anfassen)") { schuetzen() }
+        button("🛡 Ordner schützen (nie anfassen)", top = 8, rot = false) { schuetzen() }
+        (box.getChildAt(box.childCount - 1) as? android.widget.Button)?.let { b ->
+            val c = Ui.farbe("#F4660B")
+            b.background = Ui.tile3d(this, c.fill)
+            b.setTextColor(c.title)
+        }
         button("🗂 Aussortiert verwalten") { startActivity(android.content.Intent(this, AussortiertActivity::class.java)) }
         button("Letztes Verschieben rückgängig machen") {
             starte { c, progress -> Aufraeumen.rueckgaengig(c, progress) }
