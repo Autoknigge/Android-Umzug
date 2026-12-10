@@ -97,7 +97,7 @@ object Baeume {
         "sent" -> "Von dir verschickt"
         "private" -> "Empfangen, nicht in der Galerie sichtbar"
         ".statuses" -> "Status-Meldungen (nur kurz sichtbar)"
-        ".shared" -> "Geteilte Zwischendateien"
+        ".shared" -> "Zwischenkopien von Dateien, die du aus anderen Apps in WhatsApp geteilt hast. Die Originale liegen woanders, kann man weglassen."
         "whatsapp", "com.whatsapp" -> "WhatsApp-Hauptordner"
         "whatsapp business", "com.whatsapp.w4b" -> "WhatsApp-Business-Hauptordner"
         else -> null
