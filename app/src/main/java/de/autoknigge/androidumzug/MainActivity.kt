@@ -36,7 +36,7 @@ class MainActivity : Activity() {
         Item("kontakte", "👤 Kontakte", "Alle Nummern mit Bezeichnungen", listOf(Manifest.permission.READ_CONTACTS)),
         Item("dateien", "📁 Fotos & Dateien", "Alles Übrige im Gerätespeicher", files = true),
         Item("kalender", "📅 Kalender", "Termine", listOf(Manifest.permission.READ_CALENDAR)),
-        Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe, mit eigenem Passwort", listOf(Manifest.permission.READ_CALL_LOG), on = false),
+        Item("anrufe", "📞 Anrufliste", "Verlauf der Anrufe, mit eigenem Passwort", listOf(Manifest.permission.READ_CALL_LOG), on = true),
         Item("toene", "🔔 Klingeltöne", "Anruf, Benachrichtigung, Wecksignal"),
         Item("hintergrund", "🖼️ Hintergrundbild", "Nur wenn Android es erlaubt"),
         Item("einstellungen", "⚙️ Einstellungsliste", "Helligkeit, Lautstärken zum Nachschlagen"),
@@ -127,11 +127,9 @@ class MainActivity : Activity() {
                 } else startActivity(Intent(this, AufraeumActivity::class.java))
             }
         }
-        add(Ui.text(this, "Sucht doppelte Fotos und Videos. Am Ende entscheidest du: auf dem Handy nach „Aussortiert“ verschieben oder nur beim Export weglassen.", 12f, Ui.MUTED, false), 0)
         button("🗂 Aussortiertes ansehen und zurücklegen") {
             if (fileAccess()) startActivity(Intent(this, AussortiertActivity::class.java))
         }
-        add(Ui.text(this, "Aussortiertes zurück an den alten Platz legen oder endgültig löschen.", 12f, Ui.MUTED, false), 0)
         section("Vorbereiten")
         button("SD-Karte / Ordner hinzufügen") {
             @Suppress("DEPRECATION")

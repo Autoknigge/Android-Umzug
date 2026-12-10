@@ -129,8 +129,8 @@ class AufraeumActivity : Activity() {
                 else if (g.isEmpty()) "Keine doppelten Dateien (ab 100 KB) gefunden." else ""
             }
         }
-        button("1 · Doppelte im selben Ordner", true) { stufe = 1; ansicht = "ordner"; show() }
-        button("2 · Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
+        button("📁 Doppelte im selben Ordner", true) { stufe = 1; ansicht = "ordner"; show() }
+        button("🔀 Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
         button("🛡 Ordner schützen (nie anfassen)") { schuetzen() }
         button("🗂 Aussortiert verwalten") { startActivity(android.content.Intent(this, AussortiertActivity::class.java)) }
         button("Letztes Verschieben rückgängig machen") {
@@ -200,7 +200,7 @@ class AufraeumActivity : Activity() {
 
     private fun ordnerListe() {
         val liste = AufraeumService.ordnerInfo
-        add(Ui.text(this, if (stufe == 1) "1 · Doppelte im selben Ordner" else "2 · Doppelte zwischen Ordnern", 16f, Ui.GOLD, true), 12)
+        add(Ui.text(this, if (stufe == 1) "📁 Doppelte im selben Ordner" else "🔀 Doppelte zwischen Ordnern", 16f, Ui.GOLD, true), 12)
         if (liste == null) {
             text("Zuerst werden die Ordner gesucht, die Doppelte enthalten. Das kann beim ersten Mal dauern, danach geht es schneller.", 8)
             vorsuche()
