@@ -105,11 +105,12 @@ class DoppelteDateienActivity : Activity() {
         AufraeumService.dateiGruppen.orEmpty().forEach { gruppen.add(it.toMutableList()) }
         if (gruppen.isEmpty()) { finish(); return }
         val root = Raster.root(this)
-        root.addView(Ui.header(this, "Doppelte Dateien", "Große zuerst · Original bleibt immer", Ui.KOPF))
+        root.addView(Ui.header(this, "Doppelte Dateien", "Große zuerst · Überschrift antippen = ganze Gruppe", Ui.KOPF))
         info = Ui.text(this, "", 14f, Ui.GOLD, true)
         root.addView(info, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(8) })
         root.addView(Raster.zeile(this,
-            Raster.knopf(this, "Alle Kopien markieren", false) { gruppen.forEach { g -> markiert.addAll(g.drop(1)) }; aktual() },
+            Raster.knopf(this, "Kopien markieren", false) { markiert.clear(); gruppen.forEach { g -> markiert.addAll(g.drop(1)) }; aktual() },
+            Raster.knopf(this, "Alle markieren", false) { gruppen.forEach { g -> markiert.addAll(g) }; aktual() },
             Raster.knopf(this, "Keine", false) { markiert.clear(); aktual() }))
         root.addView(Raster.zeile(this,
             Raster.knopf(this, "Markierte aussortieren", true) { aussortieren() },
@@ -118,10 +119,12 @@ class DoppelteDateienActivity : Activity() {
             adapter = this@DoppelteDateienActivity.adapter
             divider = null
             setOnItemClickListener { _, _, i, _ ->
-                val f = zeilen[i].datei ?: return@setOnItemClickListener
                 val g = gruppen[zeilen[i].gruppe]
-                if (g[0] == f) return@setOnItemClickListener
-                if (!markiert.remove(f)) markiert.add(f)
+                val f = zeilen[i].datei
+                if (f == null) {
+                    // Überschrift antippen: ganze Gruppe markieren bzw. abwählen
+                    if (g.all { it in markiert }) markiert.removeAll(g.toSet()) else markiert.addAll(g)
+                } else if (!markiert.remove(f)) markiert.add(f)
                 aktual()
             }
             setOnItemLongClickListener { _, _, i, _ ->
@@ -186,10 +189,10 @@ class DoppelteDateienActivity : Activity() {
         mitte.addView(Ui.text(this, "FUNDORT", 10f, Ui.GOLD, true))
         mitte.addView(Ui.text(this, ordner(f), 14f, Ui.INK, true))
         if (f.name != g[0].name) mitte.addView(Ui.text(this, "Name: " + f.name, 12f, Ui.MUTED, false))
-        if (original) mitte.addView(Ui.text(this, "ORIGINAL – bleibt", 12f, Ui.GOLD, true))
+        if (original) mitte.addView(Ui.text(this, if (f in markiert) "ORIGINAL – wird aussortiert" else "ORIGINAL – bleibt", 12f, Ui.GOLD, true))
         mitte.addView(Ui.text(this, "${Dateien.gb(f.length())}  ·  ${datum(f.lastModified())}", 12f, Ui.MUTED, false))
         row.addView(mitte, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        if (!original) row.addView(CheckBox(this).apply {
+        row.addView(CheckBox(this).apply {
             isChecked = f in markiert
             isClickable = false
             isFocusable = false
@@ -198,13 +201,14 @@ class DoppelteDateienActivity : Activity() {
     }
 
     private fun waehlen(titel: String, text: String, ok: String, aktion: (List<File>) -> Unit) {
-        val dateien = markiert.filter { f -> gruppen.any { g -> g[0] != f && f in g } }
+        val dateien = markiert.filter { f -> gruppen.any { f in it } }
         if (dateien.isEmpty()) {
             AlertDialog.Builder(this).setMessage("Bitte erst Kopien antippen oder „Alle Kopien markieren“.").setPositiveButton("OK", null).show()
             return
         }
         AlertDialog.Builder(this).setTitle(titel)
-            .setMessage("${dateien.size} Dateien (${Dateien.gb(dateien.sumOf { it.length() })}). $text")
+            .setMessage("${dateien.size} Dateien (${Dateien.gb(dateien.sumOf { it.length() })}). $text" +
+                (gruppen.count { g -> g.all { it in dateien } }.let { if (it > 0) "\n\nAchtung: In $it Gruppen sind ALLE Kopien markiert, dort bleibt keine Datei übrig." else "" }))
             .setPositiveButton(ok) { _, _ -> aktion(dateien) }
             .setNegativeButton("Abbrechen", null).show()
     }
@@ -212,14 +216,19 @@ class DoppelteDateienActivity : Activity() {
     private fun aussortieren() = waehlen("Aussortieren?", "Sie werden in den Ordner „${Aufraeumen.ZIEL}“ verschoben, nicht gelöscht. Das Original bleibt am Platz.", "Verschieben") { dateien ->
         val app = applicationContext
         val gr = gruppen.mapNotNull { g ->
-            val weg = g.drop(1).filter { it in dateien }
-            if (weg.isEmpty()) null else Aufraeumen.Gruppe(g[0], weg, emptyList())
+            val weg = g.filter { it in dateien }
+            if (weg.isEmpty()) null
+            else {
+                val bleibt = g.firstOrNull { it !in dateien }
+                if (bleibt != null) Aufraeumen.Gruppe(bleibt, weg, emptyList())
+                else Aufraeumen.Gruppe(g[0], g.drop(1), emptyList(), true)
+            }
         }
         info.text = "Wird verschoben …"
         Thread {
             val text = Aufraeumen.verschieben(app, gr, false, emptySet()) { runOnUiThread { info.text = it } }
             runOnUiThread {
-                gruppen.forEach { g -> g.removeAll { it !== g[0] && !it.exists() } }
+                gruppen.forEach { g -> g.removeAll { !it.exists() } }
                 gruppen.removeAll { it.size < 2 }
                 markiert.removeAll { !it.exists() }
                 aktual()
