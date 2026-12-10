@@ -26,7 +26,42 @@ object DateienZurueck {
         }
     }
 
-    fun zurueck(c: Context, zips: List<Uri>, password: CharArray?, mitWhatsapp: Boolean, mitDateien: Boolean, progress: (String) -> Unit): String {
+    /** Schlüssel für den Ordnerbaum: Pfad ohne "Dateien/"; null = nicht im Baum (WhatsApp, Sonstiges). */
+    private fun schluessel(name: String): String? = when {
+        name.startsWith("Dateien/") -> name.removePrefix("Dateien/").takeUnless { istWhatsapp(it) }
+        name.startsWith("Weitere_Ordner/") -> name
+        else -> null
+    }
+
+    /** Liest nur die Dateiliste der ZIP(s) für die Ordnerauswahl (ohne WhatsApp). */
+    fun liste(c: Context, zips: List<Uri>, password: CharArray?): List<Pair<String, Long>> {
+        val out = ArrayList<Pair<String, Long>>()
+        for (uri in zips) {
+            val teil = ArrayList<Pair<String, Long>>()
+            var ok = false
+            try {
+                c.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    val zf = net.lingala.zip4j.ZipFile(File("/proc/self/fd/${pfd.fd}"))
+                    for (h in zf.fileHeaders) if (!h.isDirectory) schluessel(h.fileName)?.let { teil.add(it to h.uncompressedSize) }
+                    ok = true
+                }
+            } catch (e: Exception) {
+                teil.clear()
+            }
+            if (!ok) {
+                ZipInputStream(c.contentResolver.openInputStream(uri)!!, password).use { z ->
+                    while (true) {
+                        val e = z.nextEntry ?: break
+                        if (!e.isDirectory) schluessel(e.fileName)?.let { teil.add(it to e.uncompressedSize) }
+                    }
+                }
+            }
+            out.addAll(teil)
+        }
+        return out
+    }
+
+    fun zurueck(c: Context, zips: List<Uri>, password: CharArray?, mitWhatsapp: Boolean, mitDateien: Boolean, baum: Baum?, progress: (String) -> Unit): String {
         val basis = Dateien.basis().canonicalFile
         var neu = 0
         var gleich = 0
@@ -47,6 +82,10 @@ object DateienZurueck {
                     }
                     val wa = name.startsWith("Dateien/") && istWhatsapp(rel)
                     if (wa && !mitWhatsapp || !wa && !mitDateien) { uebersprungen++; continue }
+                    if (!wa && baum != null) {
+                        val key = schluessel(name)
+                        if (key != null && !baum.an(baum.ordnerVon(key))) { uebersprungen++; continue }
+                    }
                     // Pfad prüfen: nichts außerhalb des Gerätespeichers schreiben
                     val ziel = File(basis, rel).canonicalFile
                     if (!ziel.path.startsWith(basis.path + File.separator)) { fehler++; continue }

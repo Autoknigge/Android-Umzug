@@ -121,7 +121,7 @@ class ExportService : Service() {
             progress("Dateien werden gesucht …")
             val gemerkt = File(filesDir, "exportiert.tsv")
             val alt = if (gemerkt.exists()) gemerkt.readLines().toHashSet() else HashSet()
-            val alle = Dateien.sammeln(app, "whatsapp" in j.chosen, "dateien" in j.chosen, report)
+            val alle = Dateien.sammeln(app, "whatsapp" in j.chosen, "dateien" in j.chosen, report, filter = true)
             var liste = alle.filter { it.name !in Auswahl.ausgeschlossen }
             if (liste.size < alle.size) report.add("Von dir abgewählt: ${alle.size - liste.size} Dateien")
             if (j.nurNeu) {

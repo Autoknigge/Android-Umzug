@@ -80,7 +80,7 @@ object Dateien {
         walk(DocumentsContract.getTreeDocumentId(tree), prefix)
     }
 
-    fun sammeln(c: Context, whatsapp: Boolean, dateien: Boolean, report: Report?): List<Eintrag> {
+    fun sammeln(c: Context, whatsapp: Boolean, dateien: Boolean, report: Report?, filter: Boolean = false): List<Eintrag> {
         val out = ArrayList<Eintrag>()
         val base = basis()
         val wa = whatsappOrdner.map { File(base, it) }
@@ -97,6 +97,12 @@ object Dateien {
             } catch (e: Exception) {
                 report?.error("Zusätzlicher Ordner ${i + 1}: ${e.message}")
             }
+        }
+        if (filter && Baeume.export.aus.isNotEmpty()) {
+            val b = Baeume.export
+            val vorher = out.size
+            out.removeAll { it.gruppe == "dateien" && !b.an(b.ordnerVon(it.name.removePrefix("Dateien/"))) }
+            if (out.size < vorher) report?.add("In der Ordnerauswahl abgewählt: ${vorher - out.size} Dateien")
         }
         return out
     }
