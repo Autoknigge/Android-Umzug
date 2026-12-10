@@ -116,11 +116,35 @@ class MainActivity : Activity() {
         fun add(v: android.view.View, top: Int = 6) =
             box.addView(v, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = dp(top) })
 
-        add(android.widget.ImageView(this).apply {
+        val kopf = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.kopf)
             adjustViewBounds = true
             contentDescription = getString(R.string.app_name)
-        }, 0)
+        }
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
+        val vTxt = android.widget.TextView(this).apply {
+            text = "Version $version"
+            textSize = 12f
+            setTextColor(Ui.GOLD)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setShadowLayer(4f, 0f, 1f, android.graphics.Color.BLACK)
+            visibility = if (version == null) android.view.View.GONE else android.view.View.VISIBLE
+        }
+        val kopfRahmen = android.widget.FrameLayout(this)
+        kopfRahmen.addView(kopf, android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        kopfRahmen.addView(vTxt, android.widget.FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.START))
+        // Unter die beiden Handys in das freie Dreieck (links unten): Position relativ zur Bildgröße
+        kopf.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val w = r - l; val h = b - t
+            val lp = vTxt.layoutParams as android.widget.FrameLayout.LayoutParams
+            val links = (w * 0.07f).toInt(); val unten = (h * 0.035f).toInt()
+            if (lp.leftMargin != links || lp.bottomMargin != unten) {
+                lp.leftMargin = links; lp.bottomMargin = unten; lp.width = (w * 0.26f).toInt()
+                vTxt.layoutParams = lp
+            }
+        }
+        add(kopfRahmen, 0)
         farbIndex = 0
         add(link("🧭 So ziehst du um", "Anleitung für das neue Handy", GuideActivity::class.java))
         add(link("✅ Checkliste", "Banking, ELSTER, 2FA und mehr", ChecklistActivity::class.java))
