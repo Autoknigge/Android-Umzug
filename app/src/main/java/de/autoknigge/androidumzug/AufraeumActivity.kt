@@ -64,6 +64,7 @@ class AufraeumActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.screen(this).let { scroll = it.first; box = it.second }
+        Aufraeumen.laden(this)
         rang.addAll(getSharedPreferences("aufraeumen", MODE_PRIVATE).getString("rang", "")!!.split('\n').filter { it.isNotEmpty() })
     }
 
@@ -116,11 +117,62 @@ class AufraeumActivity : Activity() {
         text("Erst Doppelte im selben Ordner aufräumen, danach Doppelte zwischen Ordnern. Gleiche Regeln für Fotos und Videos (nur exakt gleicher Inhalt). WhatsApp und SD-Karten sind ausgenommen. Es wird nichts gelöscht, nur nach „${Aufraeumen.ZIEL}“ verschoben.", 12)
         button("1 · Doppelte im selben Ordner", true, 14) { stufe = 1; ansicht = "ordner"; show() }
         button("2 · Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
+        button("🛡 Ordner schützen (nie anfassen)") { schuetzen() }
         button("🗂 Aussortiert verwalten") { startActivity(android.content.Intent(this, AussortiertActivity::class.java)) }
         button("Letztes Verschieben rückgängig machen") {
             starte { c, progress -> Aufraeumen.rueckgaengig(c, progress) }
         }
         button("Zurück") { finish() }
+    }
+
+    private fun schuetzen() {
+        Thread {
+            val liste = Aufraeumen.medienListe()
+            runOnUiThread {
+                val b = Baeume.schutz
+                b.bauen(liste)
+                val alle = b.allePfade()
+                fun norm(p: String) = p.ifEmpty { "." }
+                b.aus.clear()
+                b.aus.addAll(alle.filter { norm(it) !in Aufraeumen.geschuetzt })
+                b.abschluss = {
+                    Aufraeumen.setzeSchutz(this, alle.filter { b.an(it) }.map { norm(it) })
+                    AufraeumService.ordnerInfo = null
+                    AufraeumService.detail = null
+                }
+                Baeume.aktiv = b
+                startActivity(android.content.Intent(this, OrdnerAuswahlActivity::class.java))
+            }
+        }.start()
+    }
+
+    /** Dialog: Ordnerpaare, bei denen gleiche Bilder Absicht sind. Haken = bewusst, wird nie vorgeschlagen. */
+    private fun paareDialog(gefiltert: Map<String, Aufraeumen.Info>) {
+        fun name(n: String) = if (n == ".") "(Hauptverzeichnis)" else n
+        val neu = LinkedHashMap<String, String>() // schluessel -> Text
+        for (k in Aufraeumen.paare) {
+            val (a, b) = k.split('\t').let { it[0] to it.getOrElse(1) { "" } }
+            neu[k] = "${name(a)} ↔ ${name(b)}"
+        }
+        for ((a, info) in gefiltert) for ((b, n) in info.mit) {
+            val k = Aufraeumen.paarSchluessel(a, b)
+            if (k !in neu) neu[k] = "${name(a)} ↔ ${name(b)}  ($n gleiche)"
+        }
+        if (neu.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("Keine Ordnerpaare mit gleichen Bildern vorhanden.").setPositiveButton("OK", null).show()
+            return
+        }
+        val keys = neu.keys.toList()
+        val checked = BooleanArray(keys.size) { keys[it] in Aufraeumen.paare }
+        AlertDialog.Builder(this).setTitle("Gleiche Bilder sind Absicht")
+            .setMultiChoiceItems(keys.map { neu[it] }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Merken") { _, _ ->
+                Aufraeumen.setzePaare(this, keys.filterIndexed { i, _ -> checked[i] })
+                AufraeumService.ordnerInfo = null
+                AufraeumService.detail = null
+                show()
+            }
+            .setNegativeButton("Abbrechen", null).show()
     }
 
     private fun vorsuche() = button("Ordner mit Duplikaten suchen", true, 12) {
@@ -144,6 +196,7 @@ class AufraeumActivity : Activity() {
         val gefiltert = liste.filter { if (stufe == 1) it.value.intern > 0 else it.value.mit.isNotEmpty() }
         if (gefiltert.isEmpty()) {
             text(if (stufe == 1) "Keine Doppelten innerhalb eines Ordners." else "Keine Doppelten zwischen Ordnern.", 8)
+            if (stufe == 2) button("Bewusste Kopien festlegen …") { paareDialog(gefiltert) }
             button("Ordnerliste neu suchen") { AufraeumService.ordnerInfo = null; show() }
             button("Zurück") { stufe = 0; ansicht = "start"; show() }
             return
@@ -184,6 +237,7 @@ class AufraeumActivity : Activity() {
                     info.mit.entries.sortedByDescending { it.value }.take(3).joinToString("") { "\n↔ ${name(it.key)} (${it.value})" }, false) { openFolder(n) }
             }
             button("Mehrere Ordner in Rangfolge …", false, 14) { rangModus = true; show() }
+            button("Bewusste Kopien festlegen …") { paareDialog(gefiltert) }
         } else {
             button("Zurück zur Einzel-Ansicht", false, 8) { rangModus = false; rang.clear(); show() }
             text("Ordner antippen: Er ist Platz 1 (Bilder bleiben dort), seine Partner (↔) werden automatisch als Platz 2 usw. mitgewählt. Nicht gewünschte Partner wieder antippen, Reihenfolge mit ▲ ▼ ändern.", 8)

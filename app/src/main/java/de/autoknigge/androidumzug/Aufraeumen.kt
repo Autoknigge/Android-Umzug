@@ -13,6 +13,47 @@ object Aufraeumen {
     /** weg: in einem niedriger eingestuften Ordner. intern: zweite Kopie im Ordner der behaltenen Datei. */
     class Gruppe(val behalten: File, val weg: List<File>, val intern: List<File>, val auchBehalten: Boolean = false)
 
+    /** Geschützte Ordner (nie angefasst) und bewusste Ordnerpaare (Kopien sind gewollt). Dauerhaft gemerkt. */
+    @Volatile var geschuetzt: Set<String> = emptySet()
+    @Volatile var paare: Set<String> = emptySet()
+
+    private fun prefs(c: Context) = c.getSharedPreferences("aufraeumen", Context.MODE_PRIVATE)
+
+    fun laden(c: Context) {
+        geschuetzt = prefs(c).getString("geschuetzt", "")!!.split('\n').filter { it.isNotEmpty() }.toSet()
+        paare = prefs(c).getString("paare", "")!!.split('\n').filter { it.isNotEmpty() }.toSet()
+    }
+
+    fun setzeSchutz(c: Context, ordner: Collection<String>) {
+        geschuetzt = ordner.toSet()
+        prefs(c).edit().putString("geschuetzt", geschuetzt.joinToString("\n")).apply()
+    }
+
+    fun setzePaare(c: Context, neu: Collection<String>) {
+        paare = neu.toSet()
+        prefs(c).edit().putString("paare", paare.joinToString("\n")).apply()
+    }
+
+    fun paarSchluessel(a: String, b: String) = listOf(a, b).sorted().joinToString("\t")
+    fun bewusst(a: String, b: String) = paarSchluessel(a, b) in paare
+
+    private fun geschuetztF(f: File) = relativ(f.parentFile!!).ifEmpty { "." } in geschuetzt
+
+    /** Alle Foto-/Videodateien (relativer Pfad, Größe) für die Ordnerauswahl zum Schützen. */
+    fun medienListe(): List<Pair<String, Long>> {
+        val base = Dateien.basis()
+        val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
+        val out = ArrayList<Pair<String, Long>>()
+        fun walk(dir: File) {
+            for (f in dir.listFiles() ?: return) {
+                if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
+                if (f.isDirectory) walk(f) else if (istMedium(f)) out.add(relativ(f).replace(File.separatorChar, '/') to f.length())
+            }
+        }
+        walk(base)
+        return out
+    }
+
     private fun relativ(f: File) = f.relativeTo(Dateien.basis()).path
 
     private fun istMedium(f: File) = f.isFile && f.length() > 0 && f.extension.lowercase() in medien
@@ -45,13 +86,14 @@ object Aufraeumen {
 
     /** Vorsuche: nur Ordner, die Doppelte enthalten, mit Anzahl und Partner-Ordnern. WhatsApp, Android, Aussortiert bleiben außen vor. */
     fun ordner(c: Context, abbruch: () -> Boolean, progress: (String) -> Unit): Map<String, Info>? {
+        laden(c)
         val base = Dateien.basis()
         val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
         val alle = ArrayList<File>()
         fun walk(dir: File) {
             for (f in dir.listFiles() ?: return) {
                 if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
-                if (f.isDirectory) walk(f) else if (istMedium(f)) alle.add(f)
+                if (f.isDirectory) walk(f) else if (istMedium(f) && !geschuetztF(f)) alle.add(f)
             }
         }
         progress("Ordner werden durchsucht …")
@@ -75,9 +117,10 @@ object Aufraeumen {
             for (g in nachHash.values.filter { it.size > 1 }) {
                 val proOrdner = g.groupBy { ordnerVon(it) }
                 for ((o, files) in proOrdner) {
-                    if (proOrdner.size > 1) woanders[o] = (woanders[o] ?: 0) + files.size
+                    val partner = proOrdner.keys.filter { it != o && !bewusst(o, it) }
+                    if (partner.isNotEmpty()) woanders[o] = (woanders[o] ?: 0) + files.size
                     if (files.size > 1) intern[o] = (intern[o] ?: 0) + files.size - 1
-                    for (p in proOrdner.keys.filter { it != o }) {
+                    for (p in partner) {
                         val m = mit.getOrPut(o) { HashMap() }
                         m[p] = (m[p] ?: 0) + files.size
                     }
@@ -109,10 +152,11 @@ object Aufraeumen {
 
     /** [rang]: Ordner in der Reihenfolge, in der behalten wird. nurIntern: nur Doppelte innerhalb jedes Ordners. */
     fun suchen(c: Context, rang: List<String>, nurIntern: Boolean, abbruch: () -> Boolean, progress: (String) -> Unit): List<Gruppe>? {
+        laden(c)
         val base = Dateien.basis()
         val bekannt = cacheLaden(c)
         val dateien = rang.flatMap { o ->
-            (if (o == ".") base else File(base, o)).listFiles().orEmpty().filter { istMedium(it) }
+            (if (o == ".") base else File(base, o)).listFiles().orEmpty().filter { istMedium(it) && !geschuetztF(it) }
         }
         val kandidaten = (if (nurIntern) dateien.groupBy { it.parentFile to it.length() } else dateien.groupBy { it.length() })
             .values.filter { it.size > 1 }
@@ -146,13 +190,14 @@ object Aufraeumen {
 
     /** Alle Doppelten eines Ordners samt Fundort der Kopien. */
     fun detail(c: Context, ordner: String, abbruch: () -> Boolean, progress: (String) -> Unit): Detail? {
+        laden(c)
         val base = Dateien.basis()
         val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
         val alle = ArrayList<File>()
         fun walk(dir: File) {
             for (f in dir.listFiles() ?: return) {
                 if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
-                if (f.isDirectory) walk(f) else if (istMedium(f)) alle.add(f)
+                if (f.isDirectory) walk(f) else if (istMedium(f) && !geschuetztF(f)) alle.add(f)
             }
         }
         progress("Ordner werden durchsucht …")
@@ -171,7 +216,10 @@ object Aufraeumen {
                 summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
                 if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
             }
-            nachHash.values.filter { g -> g.size > 1 && g.any { ordnerVon(it) == ordner } }.forEach { gruppen.add(it) }
+            nachHash.values.filter { g -> g.size > 1 && g.any { ordnerVon(it) == ordner } }
+                .map { g -> g.filter { ordnerVon(it) == ordner || !bewusst(ordner, ordnerVon(it)) } }
+                .filter { g -> g.size > 1 && g.any { ordnerVon(it) == ordner } }
+                .forEach { gruppen.add(it) }
         }
         val treffer = gruppen.flatMap { g ->
             g.filter { ordnerVon(it) == ordner }.map { f ->
