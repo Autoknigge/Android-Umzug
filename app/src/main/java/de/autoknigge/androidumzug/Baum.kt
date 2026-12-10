@@ -23,6 +23,12 @@ class Baum(val titel: String, val unter: String) {
     var abschluss: () -> Unit = {}
     /** Ordner, die immer dabei sein müssen (nicht abwählbar). */
     var fest: (String) -> Boolean = { false }
+    /** Kurze Erklärung zu einem Ordnernamen (oder null). */
+    var erklaerung: (String) -> String? = { null }
+    /** Text für den Knopf "ganz abwählen"; null = Knopf gibt es nicht. */
+    var abwahlText: String? = null
+    /** Gesetzt, wenn der Nutzer den ganzen Bereich abgewählt hat. */
+    var nichts = false
 
     /** Dateipfade (mit '/') samt Größe. */
     fun bauen(dateien: List<Pair<String, Long>>) {
@@ -75,9 +81,30 @@ object Baeume {
     val export = Baum("Welche Ordner sichern?", "Abgehakte Ordner kommen in die ZIP.")
     val restore = Baum("Welche Ordner zurücklegen?", "Abgehakte Ordner werden aus der ZIP zurückgelegt.")
     val schutz = Baum("Welche Ordner schützen?", "Angehakte Ordner werden nie angefasst. Mit ▸ klappst du Unterordner auf.")
+    private fun waErklaerung(n: String): String? = when (n.lowercase()) {
+        "databases" -> "Chatverläufe (Pflicht, sonst gehen die Chats verloren)"
+        "backups" -> "Chat-Sicherungen von WhatsApp (Pflicht)"
+        "media" -> "Alles, was in Chats gesendet/empfangen wurde"
+        "whatsapp images" -> "Empfangene und gesendete Fotos"
+        "whatsapp video" -> "Empfangene und gesendete Videos"
+        "whatsapp audio" -> "Empfangene Audiodateien"
+        "whatsapp voice notes" -> "Sprachnachrichten"
+        "whatsapp documents" -> "PDFs und andere Dokumente aus Chats"
+        "whatsapp animated gifs" -> "GIFs aus Chats"
+        "whatsapp stickers" -> "Sticker"
+        "whatsapp profile photos" -> "Profilbilder von Kontakten"
+        "whatsapp video notes" -> "Kurze Videonachrichten"
+        "sent" -> "Von dir verschickt"
+        "private" -> "Empfangen, nicht in der Galerie sichtbar"
+        ".statuses" -> "Status-Meldungen (nur kurz sichtbar)"
+        ".shared" -> "Geteilte Zwischendateien"
+        "whatsapp", "com.whatsapp" -> "WhatsApp-Hauptordner"
+        "whatsapp business", "com.whatsapp.w4b" -> "WhatsApp-Business-Hauptordner"
+        else -> null
+    }
     private fun waFest(o: String) = o.split('/').any { it.equals("Databases", true) || it.equals("Backups", true) }
-    val whatsapp = Baum("WhatsApp: Welche Ordner sichern?", "Chat-Backups sind immer dabei, sonst gehen die Chats verloren.").also { it.fest = { o -> waFest(o) } }
-    val restoreWa = Baum("WhatsApp: Welche Ordner zurücklegen?", "Chat-Backups sind immer dabei.").also { it.fest = { o -> waFest(o) } }
+    val whatsapp = Baum("WhatsApp: Welche Ordner sichern?", "Chat-Backups sind immer dabei, sonst gehen die Chats verloren.").also { it.fest = { o -> waFest(o) }; it.erklaerung = { n -> waErklaerung(n) }; it.abwahlText = "WhatsApp gar nicht sichern" }
+    val restoreWa = Baum("WhatsApp: Welche Ordner zurücklegen?", "Chat-Backups sind immer dabei.").also { it.fest = { o -> waFest(o) }; it.erklaerung = { n -> waErklaerung(n) } }
     var aktiv: Baum? = null
 }
 
@@ -104,10 +131,19 @@ class OrdnerAuswahlActivity : Activity() {
         zeile.addView(Ui.button(this, "Keine", false) { b.setze(b.wurzel, false); zeigen() }, lp())
         root.addView(zeile, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@OrdnerAuswahlActivity, 8) })
         root.addView(Ui.button(this, "Fertig", true) {
+            b.nichts = false
             val fertig = b.abschluss
             finish()
             fertig()
         }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@OrdnerAuswahlActivity, 10) })
+        b.abwahlText?.let { t ->
+            root.addView(Ui.button(this, t, false) {
+                b.nichts = true
+                val fertig = b.abschluss
+                finish()
+                fertig()
+            }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@OrdnerAuswahlActivity, 10) })
+        }
         zeigen()
     }
 
@@ -147,8 +183,9 @@ class OrdnerAuswahlActivity : Activity() {
         val wurz = k.pfad.isEmpty()
         val teil = if (!wurz && ((an(b, k) && b.teilweise(k)) || (!an(b, k) && b.irgendeinAn(k)))) "  · teils gewählt" else ""
         val cb = CheckBox(this).apply {
+            val erkl = if (wurz) null else b.erklaerung(name)?.let { "\n$it" } ?: ""
             text = if (wurz) "$name\n${k.eigeneAnzahl} Dateien, ${Dateien.gb(k.eigeneBytes)}"
-                else "$name\n${k.anzahl} Dateien, ${Dateien.gb(k.bytes)}$teil"
+                else "$name${erkl ?: ""}\n${k.anzahl} Dateien, ${Dateien.gb(k.bytes)}$teil"
             setTextColor(Ui.INK)
             isChecked = b.an(k.pfad)
             if (b.fest(k.pfad)) { isEnabled = false; text = "${text}  · immer dabei" }

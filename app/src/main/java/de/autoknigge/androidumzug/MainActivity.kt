@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         if (!fileAccess()) return
         val app = applicationContext
         work("Ordner werden gelesen …", {
-            b.abschluss = { item.on = b.irgendeinAn(); done() }
+            b.abschluss = { item.on = !b.nichts && b.irgendeinAn(); done() }
             Baeume.aktiv = b
             startActivity(Intent(this, OrdnerAuswahlActivity::class.java))
         }) {
