@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         }
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
         val vTxt = android.widget.TextView(this).apply {
-            text = "Version $version"
+            text = "$version"
             textSize = 12f
             setTextColor(Ui.GOLD)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
         kopf.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             val w = r - l; val h = b - t
             val lp = vTxt.layoutParams as android.widget.FrameLayout.LayoutParams
-            val links = (w * 0.07f).toInt(); val unten = (h * 0.035f).toInt()
+            val links = (w * 0.10f).toInt(); val unten = (h * 0.20f).toInt()
             if (lp.leftMargin != links || lp.bottomMargin != unten) {
                 lp.leftMargin = links; lp.bottomMargin = unten; lp.width = (w * 0.26f).toInt()
                 vTxt.layoutParams = lp
