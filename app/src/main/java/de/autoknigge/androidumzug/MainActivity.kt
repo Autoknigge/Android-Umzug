@@ -47,7 +47,23 @@ class MainActivity : Activity() {
     ) }
 
     private var password: CharArray? = null
+    private var sand: android.widget.TextView? = null
+    private var sandAnim: android.animation.ObjectAnimator? = null
     private var busy = false
+        set(v) {
+            field = v
+            val t = sand ?: return
+            if (v) {
+                t.visibility = android.view.View.VISIBLE
+                if (sandAnim == null) sandAnim = android.animation.ObjectAnimator.ofFloat(t, "rotation", 0f, 360f).apply {
+                    duration = 1600; repeatCount = android.animation.ValueAnimator.INFINITE
+                    interpolator = android.view.animation.LinearInterpolator()
+                }
+                if (sandAnim?.isRunning != true) sandAnim?.start()
+            } else {
+                sandAnim?.cancel(); t.rotation = 0f; t.visibility = android.view.View.GONE
+            }
+        }
     private var mehrere = false
     private var nurNeu = false
     private var farbIndex = 0
@@ -143,7 +159,16 @@ class MainActivity : Activity() {
         status = Ui.text(this, "Kacheln antippen zum An- oder Abwählen.", 14f, Ui.INK, false)
         add(status, 8)
         val zeile = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        zeile.addView(Ui.button(this, "ZIP exportieren", true) { if (!busy) startExport() }, LinearLayout.LayoutParams(0, Ui.WRAP, 3f))
+        val exportBtn = Ui.button(this, "ZIP exportieren", true) { if (!busy) startExport() }
+        sand = android.widget.TextView(this).apply {
+            text = "⏳"; textSize = 22f; visibility = android.view.View.GONE
+            isClickable = false
+        }
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(exportBtn, android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        frame.addView(sand, android.widget.FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(16); bottomMargin = dp(4) })
+        zeile.addView(frame, LinearLayout.LayoutParams(0, Ui.WRAP, 3f))
+        busy = busy
         stopBtn = Ui.stopButton(this, "■ Stopp") {
             if (ExportService.running) AlertDialog.Builder(this).setTitle("Export stoppen?")
                 .setMessage("Die unvollständige ZIP wird gelöscht. Du kannst danach neu starten.")
