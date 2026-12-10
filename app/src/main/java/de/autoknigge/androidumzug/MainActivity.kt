@@ -226,24 +226,21 @@ class MainActivity : Activity() {
             tile.alpha = if (item.on) 1f else 0.55f
         }
         show()
-        val baumWahl: (() -> Unit)? = when (item.key) {
-            "dateien" -> { { ordnerWaehlen(item, Baeume.export, false) { show() } } }
-            "whatsapp" -> { { ordnerWaehlen(item, Baeume.whatsapp, true) { show() } } }
-            else -> null
-        }
-        if (baumWahl != null) {
-            tile.addView(Ui.text(this, "Ordner wählen ›", 14f, colors.title, true).apply {
-                gravity = Gravity.CENTER
-                paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                setPadding(0, dp(8), 0, dp(4))
-                setOnClickListener { if (!busy) baumWahl() }
-            })
-        }
         tile.setOnClickListener {
             if (busy) return@setOnClickListener
             item.on = !item.on; show()
         }
         return tile
+    }
+
+    /** Vor dem Sichern: für WhatsApp und Fotos & Dateien die Ordner abfragen (Voreinstellung: alles). */
+    private fun ordnerAbfragen(weiter: () -> Unit) {
+        fun dat() {
+            val it = items.firstOrNull { i -> i.key == "dateien" && i.on }
+            if (it != null) ordnerWaehlen(it, Baeume.export, false) { weiter() } else weiter()
+        }
+        val wa = items.firstOrNull { i -> i.key == "whatsapp" && i.on }
+        if (wa != null) ordnerWaehlen(wa, Baeume.whatsapp, true) { dat() } else dat()
     }
 
     /** Kachel „Fotos & Dateien“: Ordner (mit Unterordnern) zum Sichern auswählen. */
@@ -257,6 +254,7 @@ class MainActivity : Activity() {
         }) {
             val liste = Dateien.sammeln(app, wa, !wa, null)
                 .filter { it.gruppe == (if (wa) "whatsapp" else "dateien") }.map { it.name.removePrefix("Dateien/") to it.size }
+            b.aus.clear()
             b.bauen(liste)
             ""
         }
@@ -357,7 +355,7 @@ class MainActivity : Activity() {
         val wanted = chosen.flatMap { it.permissions }.toMutableList()
         if (needFiles && Build.VERSION.SDK_INT < 30) wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         val missing = wanted.filter { !granted(it) }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else askPassword()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else ordnerAbfragen { askPassword() }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -393,7 +391,7 @@ class MainActivity : Activity() {
             return
         }
         val denied = items.filter { i -> i.on && (i.permissions.any { !granted(it) } || (i.files && !hasFileAccess())) }
-        if (denied.isEmpty()) askPassword()
+        if (denied.isEmpty()) ordnerAbfragen { askPassword() }
         else message(
             "Berechtigung fehlt",
             denied.joinToString("\n") { it.title } +
