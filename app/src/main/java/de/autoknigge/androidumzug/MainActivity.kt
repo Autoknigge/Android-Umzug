@@ -218,11 +218,14 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
         }
+        fun fuss(t: android.widget.TextView) = t.apply {
+            textSize = 12f; isSingleLine = true; setPadding(dp(6), dp(10), dp(6), dp(10))
+        }
         val foot = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            addView(web("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
-            addView(web("Impressum", "https://autoknigge.de/impressum"))
-            addView(web("Werbe-Einstellungen", "").apply { setOnClickListener { Ads.privacyOptions(this@MainActivity) } })
+            addView(fuss(web("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html")))
+            addView(fuss(web("Impressum", "https://autoknigge.de/impressum")))
+            addView(fuss(web("Werbe-Einstellungen", "")).apply { setOnClickListener { Ads.privacyOptions(this@MainActivity) } })
         }
         add(foot, 10)
         add(web("Eine Idee von autoknigge.de", "https://autoknigge.de"), 0)
