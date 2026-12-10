@@ -427,6 +427,24 @@ class MainActivity : Activity() {
     private fun passwordField() = EditText(this).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         hint = "Passwort"
+        // Auge rechts: antippen zeigt oder verbirgt das Passwort
+        val sz = dp(28)
+        val bmp = android.graphics.Bitmap.createBitmap(sz, sz, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(bmp).drawText("👁", 0f, sz * 0.82f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = sz * 0.85f })
+        val auge = android.graphics.drawable.BitmapDrawable(resources, bmp).apply { setBounds(0, 0, sz, sz) }
+        setCompoundDrawables(null, null, auge, null)
+        compoundDrawablePadding = dp(8)
+        var sichtbar = false
+        setOnTouchListener { v, ev ->
+            if (ev.action == android.view.MotionEvent.ACTION_UP && ev.x >= v.width - v.paddingRight - sz - dp(12)) {
+                sichtbar = !sichtbar
+                val pos = selectionEnd
+                inputType = InputType.TYPE_CLASS_TEXT or (if (sichtbar) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                setSelection(pos.coerceAtLeast(0))
+                v.performClick()
+                true
+            } else false
+        }
     }
 
     private fun askPassword() {
@@ -669,7 +687,8 @@ class MainActivity : Activity() {
     private fun freierPlatz(uri: Uri, viele: Boolean): Long? = try {
         val id = if (viele) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri)
         val vol = id.substringBefore(':')
-        if (vol == "primary") android.os.StatFs(Dateien.basis().path).availableBytes
+        if (vol == "raw") android.os.StatFs(id.substringAfter(':')).availableBytes
+        else if (vol == "primary" || vol == "downloads" || vol == "msf" || vol == "home") android.os.StatFs(Dateien.basis().path).availableBytes
         else {
             val sm = getSystemService(STORAGE_SERVICE) as android.os.storage.StorageManager
             val dir = if (Build.VERSION.SDK_INT >= 30) sm.storageVolumes.firstOrNull { it.uuid.equals(vol, true) }?.directory else null
