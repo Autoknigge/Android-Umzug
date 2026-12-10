@@ -685,6 +685,13 @@ class MainActivity : Activity() {
 
     /** Freier Platz auf dem Speicher, auf dem das Ziel liegt; null = unbekannt. */
     private fun freierPlatz(uri: Uri, viele: Boolean): Long? = try {
+        if (uri.authority == "com.android.providers.downloads.documents") android.os.StatFs(Dateien.basis().path).availableBytes else
+        freierPlatz2(uri, viele)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun freierPlatz2(uri: Uri, viele: Boolean): Long? = try {
         val id = if (viele) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri)
         val vol = id.substringBefore(':')
         if (vol == "raw") android.os.StatFs(id.substringAfter(':')).availableBytes
