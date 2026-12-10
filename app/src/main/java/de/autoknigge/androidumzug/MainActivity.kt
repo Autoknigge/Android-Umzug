@@ -226,10 +226,22 @@ class MainActivity : Activity() {
             tile.alpha = if (item.on) 1f else 0.55f
         }
         show()
+        val baumWahl: (() -> Unit)? = when (item.key) {
+            "dateien" -> { { ordnerWaehlen(item, Baeume.export, false) { show() } } }
+            "whatsapp" -> { { ordnerWaehlen(item, Baeume.whatsapp, true) { show() } } }
+            else -> null
+        }
+        if (baumWahl != null) {
+            tile.addView(Ui.text(this, "Ordner wählen ›", 14f, colors.title, true).apply {
+                gravity = Gravity.CENTER
+                paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                setPadding(0, dp(8), 0, dp(4))
+                setOnClickListener { if (!busy) baumWahl() }
+            })
+        }
         tile.setOnClickListener {
             if (busy) return@setOnClickListener
-            if (item.key == "dateien") ordnerWaehlen(item, Baeume.export, false) { show() }
-            else if (item.key == "whatsapp") ordnerWaehlen(item, Baeume.whatsapp, true) { show() } else { item.on = !item.on; show() }
+            item.on = !item.on; show()
         }
         return tile
     }
