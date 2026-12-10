@@ -119,9 +119,7 @@ class AufraeumActivity : Activity() {
 
     private fun start() {
         text("Erst Doppelte im selben Ordner aufräumen, danach Doppelte zwischen Ordnern. Gleiche Regeln für Fotos und Videos (nur exakt gleicher Inhalt). WhatsApp und SD-Karten sind ausgenommen. Es wird nichts gelöscht, nur nach „${Aufraeumen.ZIEL}“ verschoben.", 12)
-        button("1 · Doppelte im selben Ordner", true, 14) { stufe = 1; ansicht = "ordner"; show() }
-        button("2 · Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
-        button("📄 Doppelte Dateien (alle Typen, große zuerst)") {
+        button("📄 Doppelte Dateien · große zuerst", true, 14) {
             AufraeumService.dateiGruppen = null
             starte { c, progress ->
                 val g = Aufraeumen.alleDoppelten(c, { AufraeumService.abbruch }, progress)
@@ -131,6 +129,8 @@ class AufraeumActivity : Activity() {
                 else if (g.isEmpty()) "Keine doppelten Dateien (ab 100 KB) gefunden." else ""
             }
         }
+        button("1 · Doppelte im selben Ordner", true) { stufe = 1; ansicht = "ordner"; show() }
+        button("2 · Doppelte zwischen Ordnern", true) { stufe = 2; ansicht = "ordner"; show() }
         button("🛡 Ordner schützen (nie anfassen)") { schuetzen() }
         button("🗂 Aussortiert verwalten") { startActivity(android.content.Intent(this, AussortiertActivity::class.java)) }
         button("Letztes Verschieben rückgängig machen") {

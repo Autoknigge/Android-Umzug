@@ -39,7 +39,7 @@ object Aufraeumen {
 
     private fun geschuetztF(f: File) = relativ(f.parentFile!!).ifEmpty { "." } in geschuetzt
 
-    /** Alle Foto-/Videodateien (relativer Pfad, Größe) für die Ordnerauswahl zum Schützen. */
+    /** Alle Dateien aller Typen (relativer Pfad, Größe) für die Ordnerauswahl zum Schützen, damit auch Unterordner ohne Fotos auftauchen. */
     fun medienListe(): List<Pair<String, Long>> {
         val base = Dateien.basis()
         val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
@@ -47,7 +47,7 @@ object Aufraeumen {
         fun walk(dir: File) {
             for (f in dir.listFiles() ?: return) {
                 if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
-                if (f.isDirectory) walk(f) else if (istMedium(f)) out.add(relativ(f).replace(File.separatorChar, '/') to f.length())
+                if (f.isDirectory) walk(f) else if (f.isFile) out.add(relativ(f).replace(File.separatorChar, '/') to f.length())
             }
         }
         walk(base)

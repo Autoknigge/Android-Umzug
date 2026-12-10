@@ -74,7 +74,7 @@ class Baum(val titel: String, val unter: String) {
 object Baeume {
     val export = Baum("Welche Ordner sichern?", "Abgehakte Ordner kommen in die ZIP.")
     val restore = Baum("Welche Ordner zurücklegen?", "Abgehakte Ordner werden aus der ZIP zurückgelegt.")
-    val schutz = Baum("Welche Ordner schützen?", "Angehakte Ordner werden nie angefasst: keine Duplikate dort, nichts wird aussortiert.")
+    val schutz = Baum("Welche Ordner schützen?", "Angehakte Ordner werden nie angefasst. Mit ▸ klappst du Unterordner auf.")
     private fun waFest(o: String) = o.split('/').any { it.equals("Databases", true) || it.equals("Backups", true) }
     val whatsapp = Baum("WhatsApp: Welche Ordner sichern?", "Chat-Backups sind immer dabei, sonst gehen die Chats verloren.").also { it.fest = { o -> waFest(o) } }
     val restoreWa = Baum("WhatsApp: Welche Ordner zurücklegen?", "Chat-Backups sind immer dabei.").also { it.fest = { o -> waFest(o) } }
