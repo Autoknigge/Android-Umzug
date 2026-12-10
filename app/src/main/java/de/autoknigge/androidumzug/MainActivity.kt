@@ -660,9 +660,13 @@ class MainActivity : Activity() {
         val app = applicationContext
         var noetig = 0L
         var frei: Long? = null
-        work("Platz wird geprüft …", {
+        work("⏳ Arbeitet … Dateien werden gezählt und der Platz geprüft", {
             val f = frei
-            if (f == null || noetig <= f * 0.95) exportStart(uri, viele)
+            if (f == null || noetig <= f * 0.95) AlertDialog.Builder(this).setTitle("Bereit zum Sichern")
+                .setMessage("Gesichert werden bis zu ${Dateien.gb(noetig)}." + (if (f != null) "\nFrei auf dem Ziel: ${Dateien.gb(f)}." else "\nDer freie Platz auf dem Ziel ist nicht bekannt.") +
+                    "\n\nDanach läuft die Sicherung im Hintergrund. Fortschritt steht oben auf der Startseite.")
+                .setPositiveButton("Los") { _, _ -> exportStart(uri, viele) }
+                .setNegativeButton("Abbrechen", null).show()
             else AlertDialog.Builder(this).setTitle("Zu wenig Platz?")
                 .setMessage("Gesichert werden bis zu ${Dateien.gb(noetig)}, auf dem Ziel sind nur ${Dateien.gb(f)} frei. Fotos und Videos lassen sich in der ZIP kaum verkleinern.\n\n" +
                     "Besser: einen Speicher mit mehr Platz als Ziel wählen oder weniger Ordner auswählen.")

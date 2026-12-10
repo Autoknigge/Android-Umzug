@@ -136,6 +136,7 @@ class OrdnerAuswahlActivity : Activity() {
             finish()
             fertig()
         }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(this@OrdnerAuswahlActivity, 10) })
+        if (b.erklaerung("media") != null) offen.addAll(b.allePfade())
         b.abwahlText?.let { t ->
             root.addView(Ui.button(this, t, false) {
                 b.nichts = true
