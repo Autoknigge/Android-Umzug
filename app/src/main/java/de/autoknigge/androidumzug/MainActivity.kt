@@ -170,11 +170,11 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
         }
-        button("Werbe-Einstellungen") { Ads.privacyOptions(this) }
         val foot = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             addView(web("Datenschutz", "https://autoknigge.de/androidumzug/datenschutz.html"))
             addView(web("Impressum", "https://autoknigge.de/impressum"))
+            addView(web("Werbe-Einstellungen", "").apply { setOnClickListener { Ads.privacyOptions(this@MainActivity) } })
         }
         add(foot, 10)
         add(web("Eine Idee von autoknigge.de", "https://autoknigge.de"), 0)
