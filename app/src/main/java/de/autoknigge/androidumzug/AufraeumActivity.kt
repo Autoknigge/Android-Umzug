@@ -370,7 +370,14 @@ class AufraeumActivity : Activity() {
         }, 12)
         if (stufe == 2 && letzterRang.size > 1) button("Bevorzugten Ordner wechseln", false, 14) { bevorzugtWechseln() }
         button("Bilder ansehen / Auswahl ändern", false, 14) { seite = 0; ansicht = "bilder"; show() }
-        button("Nach „${Aufraeumen.ZIEL}“ verschieben", true) { verschiebenFragen() }
+        button("Nach „${Aufraeumen.ZIEL}“ verschieben (auf dem Handy)", true) { verschiebenFragen() }
+        button("Nur beim Export weglassen (Handy bleibt unverändert)") {
+            val namen = betroffen().filter { it !in ausnahmen }.map { "Dateien/" + it.relativeTo(Dateien.basis()).path }
+            if (namen.isEmpty()) return@button
+            Auswahl.ausgeschlossen.addAll(namen)
+            AlertDialog.Builder(this).setMessage("${namen.size} Dateien kommen beim nächsten Export nicht in die ZIP. Auf dem Handy bleibt alles, wie es ist.")
+                .setPositiveButton("OK", null).show()
+        }
         button("Abbrechen, andere Ordner wählen") { AufraeumService.gruppen = null; ansicht = "ordner"; show() }
     }
 

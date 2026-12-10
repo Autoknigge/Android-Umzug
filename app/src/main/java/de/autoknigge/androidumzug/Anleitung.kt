@@ -5,7 +5,7 @@ object Anleitung {
     val abschnitte = listOf(
         "Vor dem Export (altes Handy)" to
             "1. In WhatsApp und WhatsApp Business: Einstellungen → Chats → Chat-Backup → Sichern.\n" +
-            "2. In Android Umzug Größe prüfen, ggf. unter „Aufräumen“ „Duplikate nicht mit exportieren“ wählen, exportieren und das Ergebnis der ZIP-Prüfung lesen.\n" +
+            "2. In Android Umzug Größe prüfen, ggf. unter „Duplikate aufräumen“ den Weg „Nur beim Export weglassen“ wählen, exportieren und das Ergebnis der ZIP-Prüfung lesen.\n" +
             "3. Die ZIP auf USB-Stick oder SD-Karte (exFAT, nicht FAT32 bei über 4 GB) oder per Kabel auf den PC bringen. Sensible Daten nur mit ZIP-Passwort weitergeben.\n" +
             "4. Das alte Handy erst löschen, wenn auf dem neuen alles geprüft ist.",
         "WhatsApp: empfohlener Weg" to

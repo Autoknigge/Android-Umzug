@@ -118,21 +118,19 @@ class MainActivity : Activity() {
             setTextColor(Ui.INK)
             setOnCheckedChangeListener { _, v -> change(v) }
         })
-        section("Aufräumen (auch ohne Umzug)")
-        button("🧹 Duplikate auf dem Handy aussortieren") {
+        section("Duplikate aufräumen (auch ohne Umzug möglich)")
+        button("🧹 Duplikate auswählen") {
             if (fileAccess()) {
                 if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
                 } else startActivity(Intent(this, AufraeumActivity::class.java))
             }
         }
-        add(Ui.text(this, "Verschiebt doppelte Fotos und Videos auf dem Handy in den Ordner „Aussortiert“.", 12f, Ui.MUTED, false), 0)
+        add(Ui.text(this, "Sucht doppelte Fotos und Videos. Am Ende entscheidest du: auf dem Handy nach „Aussortiert“ verschieben oder nur beim Export weglassen.", 12f, Ui.MUTED, false), 0)
         button("🗂 Aussortiertes ansehen und zurücklegen") {
             if (fileAccess()) startActivity(Intent(this, AussortiertActivity::class.java))
         }
         add(Ui.text(this, "Aussortiertes zurück an den alten Platz legen oder endgültig löschen.", 12f, Ui.MUTED, false), 0)
-        button("📦 Duplikate nicht mit exportieren") { duplicates() }
-        add(Ui.text(this, "Gilt nur für den nächsten Export: Doppelte kommen nicht in die ZIP. Auf dem Handy bleibt alles, wie es ist.", 12f, Ui.MUTED, false), 0)
         section("Vorbereiten")
         button("SD-Karte / Ordner hinzufügen") {
             @Suppress("DEPRECATION")
