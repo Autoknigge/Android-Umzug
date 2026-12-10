@@ -33,6 +33,57 @@ class DoppelteDateienActivity : Activity() {
         override fun getView(i: Int, v: View?, parent: ViewGroup?): View = zeileView(zeilen[i])
     }
 
+    private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 12).toInt().coerceAtLeast(2048)) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount / 1024
+    }
+
+    /** Vorschau: Foto/Video, erste PDF-Seite oder App-Symbol bei APK. */
+    private fun vorschau(f: File): android.graphics.Bitmap? = try {
+        when (f.extension.lowercase()) {
+            "pdf" -> {
+                val pfd = android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                try {
+                    val r = android.graphics.pdf.PdfRenderer(pfd)
+                    try {
+                        val p = r.openPage(0)
+                        try {
+                            val w = 300
+                            val bmp = android.graphics.Bitmap.createBitmap(w, (w * p.height / p.width.coerceAtLeast(1)).coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            p.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bmp
+                        } finally {
+                            p.close()
+                        }
+                    } finally {
+                        r.close()
+                    }
+                } finally {
+                    pfd.close()
+                }
+            }
+            "apk" -> {
+                @Suppress("DEPRECATION")
+                val info = packageManager.getPackageArchiveInfo(f.path, 0)?.applicationInfo?.also {
+                    it.sourceDir = f.path
+                    it.publicSourceDir = f.path
+                }
+                val d = info?.loadIcon(packageManager)
+                d?.let { ic ->
+                    val bmp = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
+                    val cv = android.graphics.Canvas(bmp)
+                    ic.setBounds(0, 0, 160, 160)
+                    ic.draw(cv)
+                    bmp
+                }
+            }
+            in Dateien.bilder, "mp4", "mov", "3gp", "mkv", "webm", "avi" -> Raster.vorschau(f)
+            else -> null
+        }
+    } catch (e: Throwable) {
+        null
+    }
+
     private fun dp(v: Int) = Ui.dp(this, v)
     private fun datum(t: Long) = SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY).format(Date(t))
 
@@ -117,10 +168,25 @@ class DoppelteDateienActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        row.addView(Ui.text(this, symbol(f), 26f, Ui.INK, false).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(44), Ui.WRAP))
+        val rahmen = android.widget.FrameLayout(this)
+        val sym = Ui.text(this, symbol(f), 30f, Ui.INK, false).apply { gravity = Gravity.CENTER }
+        val bild = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+        rahmen.addView(sym, android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
+        rahmen.addView(bild, android.widget.FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
+        rahmen.tag = f.path
+        cache.get(f.path)?.let { bild.setImageBitmap(it); sym.visibility = View.GONE } ?: Raster.pool.execute {
+            val b = vorschau(f)
+            if (b != null) {
+                cache.put(f.path, b)
+                runOnUiThread { if (rahmen.tag == f.path) { bild.setImageBitmap(b); sym.visibility = View.GONE } }
+            }
+        }
+        row.addView(rahmen, LinearLayout.LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(10) })
         val mitte = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        mitte.addView(Ui.text(this, ordner(f), 13f, Ui.INK, false))
-        if (original) mitte.addView(Ui.text(this, "ORIGINAL", 11f, Ui.GOLD, true))
+        mitte.addView(Ui.text(this, "FUNDORT", 10f, Ui.GOLD, true))
+        mitte.addView(Ui.text(this, ordner(f), 14f, Ui.INK, true))
+        if (f.name != g[0].name) mitte.addView(Ui.text(this, "Name: " + f.name, 12f, Ui.MUTED, false))
+        if (original) mitte.addView(Ui.text(this, "ORIGINAL – bleibt", 12f, Ui.GOLD, true))
         mitte.addView(Ui.text(this, "${Dateien.gb(f.length())}  ·  ${datum(f.lastModified())}", 12f, Ui.MUTED, false))
         row.addView(mitte, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         if (!original) row.addView(CheckBox(this).apply {
