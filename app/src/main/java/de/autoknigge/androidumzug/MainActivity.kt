@@ -692,7 +692,7 @@ class MainActivity : Activity() {
         else {
             val sm = getSystemService(STORAGE_SERVICE) as android.os.storage.StorageManager
             val dir = if (Build.VERSION.SDK_INT >= 30) sm.storageVolumes.firstOrNull { it.uuid.equals(vol, true) }?.directory else null
-            dir?.let { android.os.StatFs(it.path).availableBytes }
+            (dir ?: java.io.File("/storage/$vol").takeIf { it.isDirectory })?.let { android.os.StatFs(it.path).availableBytes }
         }
     } catch (e: Exception) {
         null
