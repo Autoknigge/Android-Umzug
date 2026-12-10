@@ -700,10 +700,8 @@ class MainActivity : Activity() {
                 .show()
         }) {
             frei = freierPlatz(uri, viele)
-            if (frei != null) {
-                val list = Dateien.sammeln(app, "whatsapp" in chosen, "dateien" in chosen, null, filter = true)
-                noetig = list.filter { it.name !in Auswahl.ausgeschlossen }.sumOf { it.size }
-            }
+            val list = Dateien.sammeln(app, "whatsapp" in chosen, "dateien" in chosen, null, filter = true)
+            noetig = list.filter { it.name !in Auswahl.ausgeschlossen }.sumOf { it.size }
             ""
         }
     }
