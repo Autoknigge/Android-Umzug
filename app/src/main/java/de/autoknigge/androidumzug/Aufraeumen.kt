@@ -184,6 +184,44 @@ object Aufraeumen {
 
     private fun ordnerVon(f: File) = relativ(f.parentFile!!).ifEmpty { "." }
 
+    /** Doppelte Dateien aller Typen (ab 100 KB), große zuerst. Je Gruppe steht das Original an erster Stelle. */
+    fun alleDoppelten(c: Context, abbruch: () -> Boolean, progress: (String) -> Unit): List<List<File>>? {
+        laden(c)
+        val base = Dateien.basis()
+        val skip = listOf("Android", "WhatsApp", "WhatsApp Business", ZIEL).map { File(base, it) }.toSet()
+        val alle = ArrayList<File>()
+        fun walk(dir: File) {
+            for (f in dir.listFiles() ?: return) {
+                if (f in skip || f.name.startsWith(".") || java.nio.file.Files.isSymbolicLink(f.toPath())) continue
+                if (f.isDirectory) walk(f)
+                else if (f.length() >= 100_000 && !geschuetztF(f) && !(f.name.startsWith("AndroidUmzug_") && f.name.endsWith(".zip"))) alle.add(f)
+            }
+        }
+        progress("Dateien werden gesucht …")
+        walk(base)
+        val bekannt = cacheLaden(c)
+        val kandidaten = alle.groupBy { it.length() }.values.filter { it.size > 1 }
+        val gesamt = kandidaten.sumOf { it.size }
+        val t0 = System.currentTimeMillis()
+        var n = 0
+        val out = ArrayList<List<File>>()
+        for (same in kandidaten) {
+            val nachHash = HashMap<String, MutableList<File>>()
+            for (f in same) {
+                if (abbruch()) return null
+                summe(c, f, bekannt)?.let { nachHash.getOrPut(it) { ArrayList() }.add(f) }
+                if (++n % 10 == 0) progress("$n von $gesamt Dateien verglichen${rest(t0, n, gesamt)}")
+            }
+            for (g in nachHash.values.filter { it.size > 1 }) {
+                // Ordnerpaare mit gewollten Kopien bleiben außen vor
+                val ordner = g.map { ordnerVon(it) }
+                val rest = g.filterIndexed { i, _ -> ordner.indices.none { j -> j != i && ordner[j] != ordner[i] && bewusst(ordner[i], ordner[j]) } }
+                if (rest.size > 1) out.add(aelteste(rest))
+            }
+        }
+        return out.sortedByDescending { it[0].length() }
+    }
+
     /** woanders: Kopien in anderen Ordnern; selben: weitere Kopien im selben Ordner. */
     class Treffer(val datei: File, val woanders: List<File>, val selben: List<File>)
     class Detail(val ordner: String, val treffer: List<Treffer>, val gruppen: List<List<File>>)

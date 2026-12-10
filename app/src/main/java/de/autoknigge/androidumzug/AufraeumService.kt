@@ -23,6 +23,8 @@ class AufraeumService : Service() {
         @Volatile var ordnerInfo: Map<String, Aufraeumen.Info>? = null
         @Volatile var detail: Aufraeumen.Detail? = null
         @Volatile var gruppen: List<Aufraeumen.Gruppe>? = null
+        @Volatile var dateiGruppen: List<List<java.io.File>>? = null
+        @Volatile var dateiNeu = false
 
         fun start(c: Context, work: (Context, (String) -> Unit) -> String) {
             job = work
