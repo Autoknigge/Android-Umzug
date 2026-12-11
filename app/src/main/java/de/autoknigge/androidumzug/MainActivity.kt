@@ -138,7 +138,7 @@ class MainActivity : Activity() {
         kopf.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             val w = r - l; val h = b - t
             val lp = vTxt.layoutParams as android.widget.FrameLayout.LayoutParams
-            val links = (w * 0.10f).toInt(); val unten = (h * 0.20f).toInt()
+            val links = (w * 0.10f).toInt() + (31.5f * resources.displayMetrics.density).toInt(); val unten = (h * 0.20f).toInt()
             if (lp.leftMargin != links || lp.bottomMargin != unten) {
                 lp.leftMargin = links; lp.bottomMargin = unten; lp.width = (w * 0.26f).toInt()
                 vTxt.layoutParams = lp
