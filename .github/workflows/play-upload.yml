@@ -12,6 +12,10 @@ on:
       run_id:
         description: "Nummer des Build-Laufs (leer = letzter erfolgreicher Build auf main)"
         required: false
+      status:
+        description: "completed = sofort für Tester, draft = nur Entwurf (nötig solange die App in der Play Console noch Entwurf ist)"
+        default: completed
+        required: true
       notes:
         description: "Versionshinweise (deutsch, höchstens 500 Zeichen)"
         required: false
@@ -56,5 +60,5 @@ jobs:
           packageName: de.autoknigge.androidumzug
           releaseFiles: dist/Android-Umzug.aab
           track: ${{ inputs.track }}
-          status: completed
+          status: ${{ inputs.status }}
           whatsNewDirectory: ${{ inputs.notes != '' && 'whatsnew' || '' }}
