@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             adjustViewBounds = true
             contentDescription = getString(R.string.app_name)
         }
-        val version = try { packageManager.getPackageInfo(packageName, 0).let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() } } catch (e: Exception) { null }
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
         val vTxt = android.widget.TextView(this).apply {
             text = "$version"
             textSize = 12f
