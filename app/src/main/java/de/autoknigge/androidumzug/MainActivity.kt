@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             adjustViewBounds = true
             contentDescription = getString(R.string.app_name)
         }
-        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
+        val version = try { packageManager.getPackageInfo(packageName, 0).let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() } } catch (e: Exception) { null }
         val vTxt = android.widget.TextView(this).apply {
             text = "$version"
             textSize = 12f
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
         kopf.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             val w = r - l; val h = b - t
             val lp = vTxt.layoutParams as android.widget.FrameLayout.LayoutParams
-            val links = (w * 0.10f).toInt(); val unten = (h * 0.20f).toInt()
+            val links = (w * 0.09f).toInt(); val unten = (h * 0.20f).toInt()
             if (lp.leftMargin != links || lp.bottomMargin != unten) {
                 lp.leftMargin = links; lp.bottomMargin = unten; lp.width = (w * 0.26f).toInt()
                 vTxt.layoutParams = lp
