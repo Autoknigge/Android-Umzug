@@ -157,11 +157,21 @@ object Ui {
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(ctx, 3) })
         }
 
-    /** Macht aus einem Button einen 3D-Schaltknopf (golden = wichtig, grün = normal). */
+    /** Farben der normalen Knöpfe, der Reihe nach (wie die Kacheln im PDF-Profi). */
+    private val KNOPF_FARBEN = listOf("#ED9D0B", "#5BB450", "#96571F", "#3B8132", "#E02F1B")
+    private var knopfNr = 0
+
+    /** Macht aus einem Button einen 3D-Schaltknopf (golden = wichtig, sonst farbig der Reihe nach). */
     fun style3d(ctx: Context, b: Button, primary: Boolean, radiusDp: Int = 14) {
         b.isAllCaps = false
-        b.setTextColor(if (primary) ON_ACCENT else INK)
-        b.background = tile3d(ctx, if (primary) ACCENT else SURFACE, if (primary) GOLD_FACE else GREEN_FACE, radiusDp)
+        if (primary) {
+            b.setTextColor(ON_ACCENT)
+            b.background = tile3d(ctx, ACCENT, GOLD_FACE, radiusDp)
+        } else {
+            val f = farbe(KNOPF_FARBEN[knopfNr++ % KNOPF_FARBEN.size])
+            b.setTextColor(f.title)
+            b.background = tile3d(ctx, f.fill, null, radiusDp)
+        }
         b.setPadding(dp(ctx, 17), dp(ctx, 14), dp(ctx, 20), dp(ctx, 20))
         b.stateListAnimator = null
         pressEffect(ctx, b)
