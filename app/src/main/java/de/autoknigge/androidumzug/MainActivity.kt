@@ -79,6 +79,7 @@ class MainActivity : Activity() {
                 ExportService.result = null
                 busy = false
                 status.text = "Fertig."
+                Ads.showInterIfDue(this@MainActivity)
                 message("Ergebnis", it)
             }
         }
@@ -705,6 +706,7 @@ class MainActivity : Activity() {
                 busy = false
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 status.text = "Fertig."
+                Ads.showInterIfDue(this)
                 if (result.isEmpty()) after() else message("Ergebnis", result)
             }
         }.start()

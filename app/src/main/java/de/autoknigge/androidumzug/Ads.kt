@@ -60,6 +60,7 @@ object Ads {
             MobileAds.initialize(a)
         }
         banner?.let { if (!it.isLoading) it.loadAd(AdRequest.Builder().build()) }
+        preloadInter(a)
         if (!openAdTried) { // Start-Anzeige nur einmal je App-Start
             openAdTried = true
             AppOpenAd.load(a, a.getString(R.string.ad_start_id), AdRequest.Builder().build(),
@@ -70,6 +71,36 @@ object Ads {
                     override fun onAdFailedToLoad(error: LoadAdError) {}
                 })
         }
+    }
+
+    private var inter: com.google.android.gms.ads.interstitial.InterstitialAd? = null
+    private var interLoading = false
+    private var lastInter = 0L
+
+    /** Lädt die Zwischenanzeige im Voraus, damit sie nach dem Export sofort bereit ist. */
+    fun preloadInter(a: Activity) {
+        if (info?.canRequestAds() != true || inter != null || interLoading) return
+        interLoading = true
+        com.google.android.gms.ads.interstitial.InterstitialAd.load(a.applicationContext, a.getString(R.string.ad_inter_id),
+            AdRequest.Builder().build(),
+            object : com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: com.google.android.gms.ads.interstitial.InterstitialAd) { inter = ad; interLoading = false }
+                override fun onAdFailedToLoad(error: LoadAdError) { interLoading = false }
+            })
+    }
+
+    /** Nach einer fertigen Arbeit (Export, Sicherung): Zwischenanzeige, höchstens alle 3 Minuten. */
+    fun showInterIfDue(a: Activity) {
+        val ad = inter
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ad == null || a.isFinishing || a.isDestroyed || now - lastInter < 180_000L) { preloadInter(a); return }
+        ad.fullScreenContentCallback = object : com.google.android.gms.ads.FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { inter = null; preloadInter(a) }
+            override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { inter = null; preloadInter(a) }
+        }
+        lastInter = now
+        inter = null
+        ad.show(a)
     }
 
     /** Native Anzeige für die Wartezeit beim Export. Bleibt leer, wenn Werbung nicht erlaubt oder nicht verfügbar ist. */
