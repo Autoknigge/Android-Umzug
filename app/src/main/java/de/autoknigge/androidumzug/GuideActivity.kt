@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-class GuideActivity : Activity() {
+class GuideActivity : AdActivity() {
     private fun dp(v: Int) = Ui.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {

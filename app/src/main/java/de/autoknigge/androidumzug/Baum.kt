@@ -108,7 +108,7 @@ object Baeume {
     var aktiv: Baum? = null
 }
 
-class OrdnerAuswahlActivity : Activity() {
+class OrdnerAuswahlActivity : AdActivity() {
     private lateinit var box: LinearLayout
     private lateinit var summe: android.widget.TextView
     private val offen = HashSet<String>()

@@ -9,7 +9,7 @@ import android.widget.LinearLayout
 import java.io.File
 
 /** Ordner „Aussortiert“ ansehen, zurücklegen oder endgültig löschen. */
-class AussortiertActivity : Activity() {
+class AussortiertActivity : AdActivity() {
     private var dateien: List<File> = emptyList()
     private val auswahl = HashSet<File>()
     private var busy = false

@@ -15,7 +15,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 
 /** Zeigt den Abgleich und fragt bei Unterschieden nach. Geschrieben wird erst nach "Übernehmen". */
-class RestoreActivity : Activity() {
+class RestoreActivity : AdActivity() {
     companion object {
         var roh: Roh? = null
         var zip: Uri? = null

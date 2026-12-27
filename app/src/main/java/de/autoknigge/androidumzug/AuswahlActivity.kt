@@ -14,7 +14,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Angekreuzt = kommt in die ZIP. Auf dem Handy wird nichts gelöscht. */
-class AuswahlActivity : Activity() {
+class AuswahlActivity : AdActivity() {
     private var gross = false
     private var index = 0
     private var ordner = ""

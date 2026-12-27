@@ -5,7 +5,7 @@ import android.os.Bundle
 import android.widget.CheckBox
 import android.widget.LinearLayout
 
-class ChecklistActivity : Activity() {
+class ChecklistActivity : AdActivity() {
     private val punkte = listOf(
         "Authenticator- / 2FA-Apps umgezogen",
         "Banking- und TAN-Apps freigeschaltet",

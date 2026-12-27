@@ -53,6 +53,20 @@ object Ads {
         start(a) // gespeicherte Einwilligung aus früheren Starts
     }
 
+    /** Banner für Unterbildschirme (jeder Bildschirm hat seinen eigenen, die Einwilligung gilt app-weit). */
+    fun subBanner(a: Activity, container: LinearLayout): AdView {
+        val ad = AdView(a)
+        ad.adUnitId = a.getString(R.string.ad_banner_id)
+        val dm = a.resources.displayMetrics
+        ad.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(a, (dm.widthPixels / dm.density).toInt()))
+        container.addView(ad, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        if (UserMessagingPlatform.getConsentInformation(a).canRequestAds()) {
+            if (!started) { started = true; MobileAds.initialize(a) }
+            ad.loadAd(AdRequest.Builder().build())
+        }
+        return ad
+    }
+
     private fun start(a: Activity) {
         if (info?.canRequestAds() != true) return
         if (!started) {

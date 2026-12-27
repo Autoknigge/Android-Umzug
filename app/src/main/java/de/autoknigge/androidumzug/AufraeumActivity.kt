@@ -14,7 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
 
-class AufraeumActivity : Activity() {
+class AufraeumActivity : AdActivity() {
     private lateinit var box: LinearLayout
     private lateinit var scroll: ScrollView
     private var status: TextView? = null

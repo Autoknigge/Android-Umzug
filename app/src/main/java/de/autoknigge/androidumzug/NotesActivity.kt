@@ -38,7 +38,7 @@ object Notizen {
     }
 }
 
-class NotesActivity : Activity() {
+class NotesActivity : AdActivity() {
     private val inputs = HashMap<String, EditText>()
     private lateinit var count: TextView
 

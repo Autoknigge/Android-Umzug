@@ -18,7 +18,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Doppelte Dateien aller Typen: Gruppen mit Original, Kopien zum Ankreuzen, große zuerst. */
-class DoppelteDateienActivity : Activity() {
+class DoppelteDateienActivity : AdActivity() {
     private class Zeile(val gruppe: Int, val datei: File?)
 
     private var gruppen = ArrayList<MutableList<File>>()
